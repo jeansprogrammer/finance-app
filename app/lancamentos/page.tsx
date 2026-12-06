@@ -1,4 +1,4 @@
-﻿'use client';
+'use client';
 import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { supabase } from '@/lib/supabase';
@@ -168,7 +168,7 @@ export default function Lancamentos() {
   const isError = msg.startsWith('Erro');
 
   return (
-    <main className="min-h-screen bg-slate-800 text-slate-100">
+    <main className="min-h-screen bg-slate-950 text-slate-100">
       <div className="mx-auto max-w-2xl space-y-5 px-4 py-6 sm:px-6">
         {/* Cabeçalho */}
         <header className="flex items-center justify-between">
@@ -203,7 +203,7 @@ export default function Lancamentos() {
         {open && (
           <form
             onSubmit={save}
-            className="space-y-4 rounded-2xl border border-white/10 bg-slate-800 p-5"
+            className="space-y-4 rounded-2xl border border-white/10 bg-slate-900 p-5"
           >
             <h2 className="font-semibold">
               {editing !== null ? 'Editar lançamento' : 'Novo lançamento'}
@@ -274,7 +274,7 @@ export default function Lancamentos() {
         )}
 
         {/* Seletor de mês */}
-        <div className="flex items-center justify-between rounded-full border border-white/10 bg-slate-800 p-1">
+        <div className="flex items-center justify-between rounded-full border border-white/10 bg-slate-900 p-1">
           <button onClick={() => shift(-1)} aria-label="Mês anterior"
             className="h-9 w-9 rounded-full hover:bg-white/10">◀</button>
           <span className="font-semibold capitalize">{monthLabel}</span>
@@ -283,7 +283,7 @@ export default function Lancamentos() {
         </div>
 
         {/* Resumo */}
-        <section className="rounded-2xl border border-white/10 bg-gradient-to-br from-slate-800 to-slate-800/40 p-5">
+        <section className="rounded-2xl border border-white/10 bg-gradient-to-br from-slate-900 to-slate-900/40 p-5">
           <div className="grid grid-cols-3 gap-2 text-center">
             <div>
               <div className="text-xs opacity-60">Gastos</div>
@@ -309,7 +309,7 @@ export default function Lancamentos() {
         <section className="space-y-3">
           {loading ? (
             [0, 1, 2].map((i) => (
-              <div key={i} className="h-20 animate-pulse rounded-2xl bg-slate-800" />
+              <div key={i} className="h-20 animate-pulse rounded-2xl bg-slate-900" />
             ))
           ) : (
             <>
@@ -319,7 +319,7 @@ export default function Lancamentos() {
                 const title = (COL.desc && t[COL.desc]) || c?.name || (isIncome ? 'Receita' : 'Sem descrição');
                 return (
                   <article key={t.id}
-                    className="rounded-2xl border border-white/10 bg-slate-800 p-4 transition hover:border-white/20">
+                    className="rounded-2xl border border-white/10 bg-slate-900 p-4 transition hover:border-white/20">
                     <div className="flex items-start gap-3">
                       <div
                         className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full font-bold ${
@@ -389,7 +389,7 @@ export default function Lancamentos() {
             { href: '/investimentos', label: 'Investimentos', icon: '💰' },
           ].map((l) => (
             <Link key={l.href} href={l.href}
-              className="rounded-xl border border-white/10 bg-slate-800 p-3 transition hover:border-white/20">
+              className="rounded-xl border border-white/10 bg-slate-900 p-3 transition hover:border-white/20">
               <div className="text-xl">{l.icon}</div>
               {l.label}
             </Link>

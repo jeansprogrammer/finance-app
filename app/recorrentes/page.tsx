@@ -1,4 +1,4 @@
-﻿'use client';
+'use client';
 import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { supabase } from '@/lib/supabase';
@@ -156,7 +156,7 @@ export default function Recorrentes() {
   const isError = msg.startsWith('Erro');
 
   return (
-    <main className="min-h-screen bg-slate-800 text-slate-100">
+    <main className="min-h-screen bg-slate-950 text-slate-100">
       <div className="mx-auto max-w-2xl space-y-5 px-4 py-6 sm:px-6">
         {/* Cabeçalho */}
         <header className="flex items-center justify-between">
@@ -188,7 +188,7 @@ export default function Recorrentes() {
         )}
 
         {/* Resumo + gerar */}
-        <section className="space-y-4 rounded-2xl border border-white/10 bg-gradient-to-br from-slate-800 to-slate-800/40 p-5">
+        <section className="space-y-4 rounded-2xl border border-white/10 bg-gradient-to-br from-slate-900 to-slate-900/40 p-5">
           <div className="flex items-start justify-between gap-3">
             <div>
               <p className="text-xs uppercase tracking-wide text-slate-400">Total mensal ativo</p>
@@ -225,7 +225,7 @@ export default function Recorrentes() {
         {open && (
           <form
             onSubmit={add}
-            className="space-y-4 rounded-2xl border border-white/10 bg-slate-800 p-5"
+            className="space-y-4 rounded-2xl border border-white/10 bg-slate-900 p-5"
           >
             <h2 className="font-semibold">Nova recorrência</h2>
 
@@ -293,7 +293,7 @@ export default function Recorrentes() {
         <section className="space-y-3">
           {loading ? (
             [0, 1, 2].map((k) => (
-              <div key={k} className="h-24 animate-pulse rounded-2xl bg-slate-800" />
+              <div key={k} className="h-24 animate-pulse rounded-2xl bg-slate-900" />
             ))
           ) : (
             <>
@@ -307,7 +307,7 @@ export default function Recorrentes() {
                   : { text: 'Pendente', cls: 'bg-amber-500/15 text-amber-300' };
                 return (
                   <article key={r.id}
-                    className={`rounded-2xl border border-white/10 bg-slate-800 p-4 transition hover:border-white/20 ${
+                    className={`rounded-2xl border border-white/10 bg-slate-900 p-4 transition hover:border-white/20 ${
                       r.active ? '' : 'opacity-60'
                     }`}>
                     <div className="flex items-start gap-3">
@@ -362,7 +362,7 @@ export default function Recorrentes() {
             { href: '/metas', label: 'Metas', icon: '🎯' },
           ].map((l) => (
             <Link key={l.href} href={l.href}
-              className="rounded-xl border border-white/10 bg-slate-800 p-3 transition hover:border-white/20">
+              className="rounded-xl border border-white/10 bg-slate-900 p-3 transition hover:border-white/20">
               <div className="text-xl">{l.icon}</div>
               {l.label}
             </Link>

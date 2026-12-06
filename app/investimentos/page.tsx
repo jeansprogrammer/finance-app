@@ -1,4 +1,4 @@
-﻿'use client';
+'use client';
 import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { supabase } from '@/lib/supabase';
@@ -153,7 +153,7 @@ export default function Investimentos() {
   const isError = msg.startsWith('Erro');
 
   return (
-    <main className="min-h-screen bg-slate-800 text-slate-100">
+    <main className="min-h-screen bg-slate-950 text-slate-100">
       <div className="mx-auto max-w-2xl space-y-5 px-4 py-6 sm:px-6">
         {/* Cabeçalho */}
         <header className="flex items-center justify-between">
@@ -185,7 +185,7 @@ export default function Investimentos() {
         )}
 
         {/* Resumo */}
-        <section className="rounded-2xl border border-white/10 bg-gradient-to-br from-slate-800 to-slate-800/40 p-5">
+        <section className="rounded-2xl border border-white/10 bg-gradient-to-br from-slate-900 to-slate-900/40 p-5">
           <p className="text-xs uppercase tracking-wide text-slate-400">Total aplicado</p>
           <p className="mt-1 text-3xl font-bold">{brl(total / 100)}</p>
 
@@ -236,7 +236,7 @@ export default function Investimentos() {
         {open && (
           <form
             onSubmit={save}
-            className="space-y-4 rounded-2xl border border-white/10 bg-slate-800 p-5"
+            className="space-y-4 rounded-2xl border border-white/10 bg-slate-900 p-5"
           >
             <h2 className="font-semibold">
               {editing !== null ? 'Editar investimento' : 'Novo investimento'}
@@ -326,7 +326,7 @@ export default function Investimentos() {
             const d = i.redeem_at ? daysUntil(i.redeem_at) : null;
             return (
               <article key={i.id}
-                className="rounded-2xl border border-white/10 bg-slate-800 p-4 transition hover:border-white/20">
+                className="rounded-2xl border border-white/10 bg-slate-900 p-4 transition hover:border-white/20">
                 <div className="flex items-start gap-3">
                   <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-emerald-500/15 font-bold text-emerald-300">
                     {i.name.charAt(0).toUpperCase()}
