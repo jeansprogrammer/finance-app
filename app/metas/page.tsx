@@ -1,216 +1,100 @@
-﻿"use client";
+﻿'use client';
+import { useEffect, useState } from 'react';
+import Link from 'next/link';
+import { supabase } from '@/lib/supabase';
 
-import { useEffect, useState, FormEvent } from "react";
-import Link from "next/link";
-import { supabase } from "@/lib/supabase";
-import type { Session } from "@supabase/supabase-js";
+const STEPS = Array.from({ length: 21 }, (_, i) => i * 5); // 0,5,...,100
+const PRESETS = [
+  { label: '50 / 20 / 30', e: 50, i: 20 },
+  { label: '60 / 20 / 20', e: 60, i: 20 },
+  { label: '50 / 30 / 20', e: 50, i: 30 },
+  { label: '70 / 10 / 20', e: 70, i: 10 },
+];
 
-type Option = { id: string; name: string };
-
-const PAY_LABEL: Record<string, string> = {
-  credito: "Crédito",
-  debito: "Débito",
-  pix: "Pix",
-  dinheiro: "Dinheiro",
-};
+const brl = (n: number) =>
+  n.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 
 const input =
-  "w-full rounded-xl border border-white/10 bg-white/5 px-4 py-3 text-sm placeholder:text-slate-500 outline-none transition focus:border-emerald-400/60 focus:ring-2 focus:ring-emerald-400/20";
-const select = input + " appearance-none";
-const label = "mb-1 block text-xs font-medium uppercase tracking-wide text-slate-400";
+  'w-full rounded-xl border border-white/10 bg-white/5 px-4 py-3 text-sm placeholder:text-slate-500 outline-none transition focus:border-emerald-400/60 focus:ring-2 focus:ring-emerald-400/20';
+const select = input + ' appearance-none';
+const label = 'mb-1 block text-xs font-medium uppercase tracking-wide text-slate-400';
 
-export default function Home() {
-  const [session, setSession] = useState<Session | null>(null);
+export default function Metas() {
+  const [income, setIncome] = useState('');
+  const [e, setE] = useState(50);
+  const [i, setI] = useState(20);
+  const [msg, setMsg] = useState('');
   const [loading, setLoading] = useState(true);
-
-  useEffect(() => {
-    supabase.auth.getSession().then(({ data }) => {
-      setSession(data.session);
-      setLoading(false);
-    });
-    const { data: sub } = supabase.auth.onAuthStateChange((_e, s) => setSession(s));
-    return () => sub.subscription.unsubscribe();
-  }, []);
-
-  if (loading) {
-    return (
-      <main className="flex min-h-screen items-center justify-center bg-slate-800 text-slate-400">
-        <p className="animate-pulse text-sm">Carregando...</p>
-      </main>
-    );
-  }
-  return session ? <QuickEntry /> : <Login />;
-}
-
-function Login() {
-  const [email, setEmail] = useState("");
-  const [password, setPassword] = useState("");
-  const [msg, setMsg] = useState("");
-  const [ok, setOk] = useState(false);
-  const [busy, setBusy] = useState(false);
-
-  async function submit(mode: "in" | "up") {
-    setMsg("");
-    setOk(false);
-    if (!email.trim() || !password) {
-      setMsg("Informe e-mail e senha.");
-      return;
-    }
-    setBusy(true);
-    const fn = mode === "in" ? supabase.auth.signInWithPassword : supabase.auth.signUp;
-    const { error } = await fn.call(supabase.auth, { email, password });
-    setBusy(false);
-    if (error) setMsg(error.message);
-    else if (mode === "up") {
-      setOk(true);
-      setMsg("Conta criada. Se pedir, confirme o e-mail e entre.");
-    }
-  }
-
-  return (
-    <main className="flex min-h-screen items-center bg-slate-800 px-4 text-slate-100">
-      <form
-        onSubmit={(e) => {
-          e.preventDefault();
-          submit("in");
-        }}
-        className="mx-auto w-full max-w-sm space-y-4 rounded-2xl border border-white/10 bg-slate-800 p-6"
-      >
-        <div className="text-center">
-          <div className="text-4xl">💰</div>
-          <h1 className="mt-2 text-2xl font-bold tracking-tight">Entrar</h1>
-          <p className="text-sm text-slate-400">Acesse suas finanças</p>
-        </div>
-
-        {msg && (
-          <div
-            className={`rounded-xl border px-4 py-3 text-sm ${
-              ok
-                ? "border-emerald-400/30 bg-emerald-500/10 text-emerald-300"
-                : "border-red-400/30 bg-red-500/10 text-red-300"
-            }`}
-          >
-            {msg}
-          </div>
-        )}
-
-        <div>
-          <span className={label}>E-mail</span>
-          <input
-            className={input}
-            type="email"
-            placeholder="voce@email.com"
-            autoComplete="email"
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-          />
-        </div>
-        <div>
-          <span className={label}>Senha</span>
-          <input
-            className={input}
-            type="password"
-            placeholder="Mínimo 6 caracteres"
-            autoComplete="current-password"
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-          />
-        </div>
-
-        <button
-          type="submit"
-          disabled={busy}
-          className="w-full rounded-xl bg-emerald-500 py-3 text-sm font-semibold text-slate-950 shadow-lg shadow-emerald-500/20 transition hover:bg-emerald-400 disabled:opacity-50"
-        >
-          {busy ? "Aguarde..." : "Entrar"}
-        </button>
-        <button
-          type="button"
-          disabled={busy}
-          onClick={() => submit("up")}
-          className="w-full rounded-xl border border-white/10 py-3 text-sm text-slate-300 transition hover:bg-white/5 disabled:opacity-50"
-        >
-          Criar conta
-        </button>
-      </form>
-    </main>
-  );
-}
-
-function QuickEntry() {
-  const [type, setType] = useState<"expense" | "income">("expense");
-  const [amount, setAmount] = useState("");
-  const [description, setDescription] = useState("");
-  const [categoryId, setCategoryId] = useState("");
-  const [accountId, setAccountId] = useState("");
-  const [payment, setPayment] = useState("credito");
-  const [date, setDate] = useState(new Date().toLocaleDateString("sv-SE")); // AAAA-MM-DD
-  const [categories, setCategories] = useState<Option[]>([]);
-  const [accounts, setAccounts] = useState<Option[]>([]);
-  const [msg, setMsg] = useState("");
-  const [busy, setBusy] = useState(false);
+  const f = 100 - e - i; // sempre válido: soma = 100
+  const inc = Number(income.replace(',', '.')) || 0;
 
   useEffect(() => {
     (async () => {
-      const [c, a] = await Promise.all([
-        supabase.from("categories").select("id,name").order("name"),
-        supabase.from("accounts").select("id,name").order("name"),
-      ]);
-      setCategories(c.data ?? []);
-      setAccounts(a.data ?? []);
-      if (a.data?.[0]) setAccountId(a.data[0].id);
+      const { data: u } = await supabase.auth.getUser();
+      if (!u.user) {
+        setLoading(false);
+        return;
+      }
+      const { data } = await supabase
+        .from('budget_settings')
+        .select('*')
+        .eq('user_id', u.user.id)
+        .maybeSingle();
+      if (data) {
+        setIncome(String(data.monthly_income ?? ''));
+        setE(data.essential_pct);
+        setI(data.investment_pct);
+      }
+      setLoading(false);
     })();
   }, []);
 
   useEffect(() => {
-    if (!msg) return;
-    const t = setTimeout(() => setMsg(""), 4000);
+    if (!msg || msg === 'Salvando...') return;
+    const t = setTimeout(() => setMsg(''), 4000);
     return () => clearTimeout(t);
   }, [msg]);
 
-  async function save(e: FormEvent) {
-    e.preventDefault();
-    setMsg("");
-    const value = parseFloat(amount.replace(/\./g, "").replace(",", "."));
-    if (!Number.isFinite(value) || value <= 0) return setMsg("Erro: valor inválido.");
-    if (!description.trim()) return setMsg("Erro: informe a descrição.");
-
-    setBusy(true);
-    const { error } = await supabase.from("transactions").insert({
-      type,
-      amount_cents: Math.round(value * 100),
-      description: description.trim(),
-      date,
-      category_id: categoryId || null,
-      account_id: accountId || null,
-      payment_method: type === "expense" ? payment : null,
-    });
-    setBusy(false);
-
-    if (error) return setMsg("Erro: " + error.message);
-    setMsg("Salvo com sucesso ✅");
-    setAmount("");
-    setDescription("");
+  // ao mudar essencial, reduz investimento se estourar 100
+  function changeE(v: number) {
+    setE(v);
+    if (v + i > 100) setI(100 - v);
   }
 
-  const isError = msg.startsWith("Erro");
-  const isExpense = type === "expense";
+  async function save() {
+    setMsg('Salvando...');
+    const { data: u } = await supabase.auth.getUser();
+    if (!u.user) return setMsg('Erro: faça login.');
+    const { error } = await supabase.from('budget_settings').upsert(
+      {
+        user_id: u.user.id,
+        monthly_income: inc,
+        essential_pct: e,
+        investment_pct: i,
+        free_pct: f,
+      },
+      { onConflict: 'user_id' }
+    );
+    setMsg(error ? 'Erro: ' + error.message : 'Metas salvas ✅');
+  }
+
+  const parts = [
+    { key: 'essential', label: 'Essencial', icon: '🏠', pct: e, bar: 'bg-blue-500', text: 'text-blue-300', bg: 'bg-blue-500/10' },
+    { key: 'investment', label: 'Investimento', icon: '📈', pct: i, bar: 'bg-emerald-500', text: 'text-emerald-300', bg: 'bg-emerald-500/10' },
+    { key: 'free', label: 'Livre', icon: '🎉', pct: f, bar: 'bg-amber-500', text: 'text-amber-300', bg: 'bg-amber-500/10' },
+  ];
+
+  const isError = msg.startsWith('Erro');
 
   return (
-    <main className="min-h-screen bg-slate-800 text-slate-100">
+    <main className="min-h-screen bg-slate-950 text-slate-100">
       <div className="mx-auto max-w-2xl space-y-5 px-4 py-6 sm:px-6">
         {/* Cabeçalho */}
-        <header className="flex items-center justify-between">
-          <div>
-            <p className="text-xs text-slate-400">Registro rápido</p>
-            <h1 className="text-2xl font-bold tracking-tight">Novo lançamento</h1>
-          </div>
-          <button
-            onClick={() => supabase.auth.signOut()}
-            className="rounded-xl border border-white/10 px-4 py-2.5 text-sm text-slate-300 transition hover:bg-white/5"
-          >
-            Sair
-          </button>
+        <header>
+          <Link href="/dashboard" className="text-xs text-slate-400 hover:text-slate-200">
+            ← Dashboard
+          </Link>
+          <h1 className="text-2xl font-bold tracking-tight">Metas</h1>
         </header>
 
         {/* Aviso */}
@@ -218,146 +102,150 @@ function QuickEntry() {
           <div
             className={`rounded-xl border px-4 py-3 text-sm ${
               isError
-                ? "border-red-400/30 bg-red-500/10 text-red-300"
-                : "border-emerald-400/30 bg-emerald-500/10 text-emerald-300"
+                ? 'border-red-400/30 bg-red-500/10 text-red-300'
+                : 'border-emerald-400/30 bg-emerald-500/10 text-emerald-300'
             }`}
           >
             {msg}
           </div>
         )}
 
-        {/* Formulário */}
-        <form
-          onSubmit={save}
-          className="space-y-4 rounded-2xl border border-white/10 bg-slate-800 p-5"
-        >
-          <div className="grid grid-cols-2 gap-2 rounded-xl bg-white/5 p-1">
-            {(["expense", "income"] as const).map((t) => (
-              <button
-                type="button"
-                key={t}
-                onClick={() => setType(t)}
-                className={`rounded-lg py-2.5 text-sm font-semibold transition ${
-                  type === t
-                    ? t === "expense"
-                      ? "bg-red-500 text-white"
-                      : "bg-emerald-500 text-slate-950"
-                    : "text-slate-300 hover:bg-white/5"
-                }`}
-              >
-                {t === "expense" ? "Despesa" : "Receita"}
-              </button>
+        {loading ? (
+          <div className="space-y-3">
+            {[0, 1, 2].map((k) => (
+              <div key={k} className="h-28 animate-pulse rounded-2xl bg-slate-900" />
             ))}
           </div>
+        ) : (
+          <>
+            {/* Renda */}
+            <section className="space-y-3 rounded-2xl border border-white/10 bg-slate-900 p-5">
+              <div>
+                <span className={label}>Renda mensal (R$)</span>
+                <input
+                  type="number"
+                  min={0}
+                  step="0.01"
+                  inputMode="decimal"
+                  placeholder="0,00"
+                  value={income}
+                  onChange={(x) => setIncome(x.target.value)}
+                  className={input}
+                />
+              </div>
+              {inc === 0 && (
+                <p className="text-xs text-amber-300">
+                  Informe sua renda para ver os valores de cada fatia.
+                </p>
+              )}
+            </section>
 
-          <div>
-            <span className={label}>Valor (R$)</span>
-            <input
-              className={input + " py-4 text-3xl font-bold"}
-              inputMode="decimal"
-              placeholder="0,00"
-              aria-label="Valor"
-              value={amount}
-              onChange={(e) => setAmount(e.target.value)}
-            />
-          </div>
+            {/* Presets */}
+            <section className="space-y-3 rounded-2xl border border-white/10 bg-slate-900 p-5">
+              <h2 className="font-semibold">Divisão sugerida</h2>
+              <p className="-mt-2 text-xs text-slate-400">Essencial / Investimento / Livre</p>
+              <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+                {PRESETS.map((p) => {
+                  const active = p.e === e && p.i === i;
+                  return (
+                    <button
+                      key={p.label}
+                      type="button"
+                      onClick={() => {
+                        setE(p.e);
+                        setI(p.i);
+                      }}
+                      className={`rounded-xl border px-3 py-2.5 text-sm font-medium transition ${
+                        active
+                          ? 'border-emerald-400/60 bg-emerald-500 text-slate-950'
+                          : 'border-white/10 bg-white/5 text-slate-300 hover:bg-white/10'
+                      }`}
+                    >
+                      {p.label}
+                    </button>
+                  );
+                })}
+              </div>
 
-          <div>
-            <span className={label}>Descrição</span>
-            <input
-              className={input}
-              placeholder="Ex.: Gasolina"
-              aria-label="Descrição"
-              value={description}
-              onChange={(e) => setDescription(e.target.value)}
-            />
-          </div>
-
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <span className={label}>Categoria</span>
-              <select
-                className={select}
-                aria-label="Categoria"
-                value={categoryId}
-                onChange={(e) => setCategoryId(e.target.value)}
-              >
-                <option value="" className="text-black">Selecione...</option>
-                {categories.map((c) => (
-                  <option key={c.id} value={c.id} className="text-black">{c.name}</option>
-                ))}
-              </select>
-            </div>
-            <div>
-              <span className={label}>Conta</span>
-              <select
-                className={select}
-                aria-label="Conta"
-                value={accountId}
-                onChange={(e) => setAccountId(e.target.value)}
-              >
-                {accounts.map((a) => (
-                  <option key={a.id} value={a.id} className="text-black">{a.name}</option>
-                ))}
-              </select>
-            </div>
-          </div>
-
-          {isExpense && (
-            <div>
-              <span className={label}>Pagamento</span>
-              <div className="grid grid-cols-4 gap-2 rounded-xl bg-white/5 p-1">
-                {Object.entries(PAY_LABEL).map(([k, v]) => (
-                  <button
-                    key={k}
-                    type="button"
-                    onClick={() => setPayment(k)}
-                    className={`rounded-lg py-2 text-xs font-medium transition sm:text-sm ${
-                      payment === k
-                        ? "bg-emerald-500 text-slate-950"
-                        : "text-slate-300 hover:bg-white/5"
-                    }`}
+              <div className="grid grid-cols-2 gap-3 pt-2">
+                <div>
+                  <span className={label}>Essencial (%)</span>
+                  <select
+                    value={e}
+                    onChange={(x) => changeE(Number(x.target.value))}
+                    className={select}
                   >
-                    {v}
-                  </button>
+                    {STEPS.map((s) => (
+                      <option key={s} value={s} className="text-black">
+                        {s}%
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <span className={label}>Investimento (%)</span>
+                  <select
+                    value={i}
+                    onChange={(x) => setI(Number(x.target.value))}
+                    className={select}
+                  >
+                    {STEPS.filter((s) => s <= 100 - e).map((s) => (
+                      <option key={s} value={s} className="text-black">
+                        {s}%
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+              <p className="text-xs text-slate-400">
+                O <b className="text-amber-300">Livre</b> é calculado automaticamente: {f}%.
+              </p>
+            </section>
+
+            {/* Resultado */}
+            <section className="space-y-4 rounded-2xl border border-white/10 bg-gradient-to-br from-slate-900 to-slate-900/40 p-5">
+              <h2 className="font-semibold">Seu plano mensal</h2>
+              <div className="flex h-3 overflow-hidden rounded-full bg-white/10">
+                {parts.map((p) => (
+                  <div
+                    key={p.key}
+                    className={`${p.bar} transition-all`}
+                    style={{ width: `${p.pct}%` }}
+                  />
                 ))}
               </div>
-            </div>
-          )}
+              <div className="grid grid-cols-3 gap-2">
+                {parts.map((p) => (
+                  <div key={p.key} className={`rounded-xl ${p.bg} p-3 text-center`}>
+                    <div className="text-lg">{p.icon}</div>
+                    <div className={`text-xs ${p.text}`}>{p.label}</div>
+                    <div className="text-lg font-bold">{p.pct}%</div>
+                    <div className="text-xs text-slate-300">{brl((inc * p.pct) / 100)}</div>
+                  </div>
+                ))}
+              </div>
+            </section>
 
-          <div>
-            <span className={label}>Data</span>
-            <input
-              className={input}
-              type="date"
-              aria-label="Data"
-              value={date}
-              onChange={(e) => setDate(e.target.value)}
-            />
-          </div>
-
-          <button
-            type="submit"
-            disabled={busy}
-            className="w-full rounded-xl bg-emerald-500 py-3.5 text-sm font-semibold text-slate-950 shadow-lg shadow-emerald-500/20 transition hover:bg-emerald-400 disabled:opacity-50"
-          >
-            {busy ? "Salvando..." : `Salvar ${isExpense ? "despesa" : "receita"}`}
-          </button>
-        </form>
+            <button
+              onClick={save}
+              className="w-full rounded-xl bg-emerald-500 py-3.5 text-sm font-semibold text-slate-950 shadow-lg shadow-emerald-500/20 transition hover:bg-emerald-400"
+            >
+              Salvar metas
+            </button>
+          </>
+        )}
 
         {/* Links rápidos */}
-        <nav className="grid grid-cols-3 gap-2 text-center text-sm sm:grid-cols-5">
+        <nav className="grid grid-cols-3 gap-2 text-center text-sm">
           {[
-            { href: "/dashboard", label: "Dashboard", icon: "📊" },
-            { href: "/lancamentos", label: "Lançamentos", icon: "🧾" },
-            { href: "/recorrentes", label: "Recorrentes", icon: "🔁" },
-            { href: "/investimentos", label: "Investimentos", icon: "💰" },
-            { href: "/metas", label: "Metas", icon: "🎯" },
+            { href: '/dashboard', label: 'Dashboard', icon: '📊' },
+            { href: '/lancamentos', label: 'Lançamentos', icon: '🧾' },
+            { href: '/investimentos', label: 'Investimentos', icon: '💰' },
           ].map((l) => (
             <Link
               key={l.href}
               href={l.href}
-              className="rounded-xl border border-white/10 bg-slate-800 p-3 transition hover:border-white/20"
+              className="rounded-xl border border-white/10 bg-slate-900 p-3 transition hover:border-white/20"
             >
               <div className="text-xl">{l.icon}</div>
               {l.label}
@@ -368,5 +256,3 @@ function QuickEntry() {
     </main>
   );
 }
-
-
