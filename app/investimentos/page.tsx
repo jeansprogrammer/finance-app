@@ -13,7 +13,10 @@ type Inv = {
   liquidity: 'immediate' | 'maturity';
   redeem_at: string | null;
   notes: string | null;
+  bank_id: string | null;
 };
+
+type Bank = { id: string; name: string };
 
 const ALERT_DAYS = 30;
 const brl = (n: number) => n.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
@@ -36,7 +39,8 @@ export default function Investimentos() {
   const [open, setOpen] = useState(false);
   const [editing, setEditing] = useState<string | null>(null);
   const [name, setName] = useState('');
-  const [inst, setInst] = useState('');
+  const [banks, setBanks] = useState<Bank[]>([]);
+  const [bankId, setBankId] = useState('');
   const [kind, setKind] = useState('');
   const [amount, setAmount] = useState('');
   const [applied, setApplied] = useState('');
@@ -48,12 +52,14 @@ export default function Investimentos() {
   const [busy, setBusy] = useState(false);
 
   const load = useCallback(async () => {
-    const { data, error } = await supabase
-      .from('investments')
-      .select('*')
-      .order('applied_at', { ascending: false });
-    if (error) setMsg('Erro: ' + error.message);
-    else setItems((data as Inv[]) ?? []);
+    const [inv, bk] = await Promise.all([
+      supabase.from('investments').select('*').order('applied_at', { ascending: false }),
+      supabase.from('banks').select('id, name').order('name'),
+    ]);
+    if (inv.error) setMsg('Erro: ' + inv.error.message);
+    else setItems((inv.data as Inv[]) ?? []);
+    if (bk.error) setMsg('Erro: ' + bk.error.message);
+    else setBanks((bk.data as Bank[]) ?? []);
   }, []);
 
   useEffect(() => {
@@ -70,7 +76,7 @@ export default function Investimentos() {
   function reset() {
     setEditing(null);
     setName('');
-    setInst('');
+    setBankId('');
     setKind('');
     setAmount('');
     setApplied(todayStr());
@@ -84,6 +90,7 @@ export default function Investimentos() {
     e.preventDefault();
     const value = Number(amount.replace(',', '.'));
     if (!name.trim()) return setMsg('Erro: informe o nome.');
+    if (!bankId) return setMsg('Erro: selecione o banco.');
     if (!value || value <= 0) return setMsg('Erro: informe um valor válido.');
     if (liq === 'maturity') {
       if (!redeem) return setMsg('Erro: informe a data de resgate.');
@@ -93,7 +100,8 @@ export default function Investimentos() {
 
     const payload = {
       name: name.trim(),
-      institution: inst.trim() || null,
+      bank_id: bankId,
+      institution: banks.find((b) => b.id === bankId)?.name ?? null,
       kind: kind.trim() || null,
       amount_cents: Math.round(value * 100),
       applied_at: applied,
@@ -116,7 +124,7 @@ export default function Investimentos() {
   function edit(i: Inv) {
     setEditing(i.id);
     setName(i.name);
-    setInst(i.institution ?? '');
+    setBankId(i.bank_id ?? '');
     setKind(i.kind ?? '');
     setAmount(String(i.amount_cents / 100));
     setApplied(i.applied_at);
@@ -151,6 +159,9 @@ export default function Investimentos() {
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   });
+
+  const bankName = (i: Inv) =>
+    banks.find((b) => b.id === i.bank_id)?.name ?? i.institution;
 
   const isLocked = (i: Inv) =>
     i.liquidity === 'maturity' && !!i.redeem_at && daysUntil(i.redeem_at) > 0;
@@ -272,9 +283,18 @@ export default function Investimentos() {
 
             <div className="grid grid-cols-2 gap-3">
               <div>
-                <span className={label}>Instituição</span>
-                <input placeholder="Ex.: Nubank" value={inst}
-                  onChange={(e) => setInst(e.target.value)} className={input} />
+                <span className={label}>Banco</span>
+                <select value={bankId} onChange={(e) => setBankId(e.target.value)} className={input}>
+                  <option value="" className="bg-slate-900">Selecione</option>
+                  {banks.map((b) => (
+                    <option key={b.id} value={b.id} className="bg-slate-900">{b.name}</option>
+                  ))}
+                </select>
+                {banks.length === 0 && (
+                  <Link href="/perfil/bancos" className="mt-1 block text-xs text-emerald-300">
+                    Cadastre um banco primeiro
+                  </Link>
+                )}
               </div>
               <div>
                 <span className={label}>Tipo</span>
@@ -360,7 +380,7 @@ export default function Investimentos() {
                       <span className="shrink-0 font-bold">{brl(i.amount_cents / 100)}</span>
                     </div>
                     <p className="text-xs text-slate-400">
-                      {[i.institution, i.kind].filter(Boolean).join(' · ') || 'Sem instituição'}
+                      {[bankName(i), i.kind].filter(Boolean).join(' · ') || 'Sem banco'}
                     </p>
 
                     <div className="mt-2 flex flex-wrap items-center gap-2 text-xs">

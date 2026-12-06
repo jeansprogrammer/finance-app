@@ -6,10 +6,14 @@ import { supabase } from '@/lib/supabase';
 // ===== Ajuste aqui os nomes reais das colunas =====
 const COL = { amount: 'amount_cents', date: 'date', desc: 'description' as string | null, cat: 'category_id' };
 const SEND_USER_ID = true;
+const BANK = { table: 'banks', nameCol: 'name', fk: 'bank_id' };
+const CARD = { table: 'cards', fk: 'card_id', bankFk: 'bank_id', nameCol: 'name', last4Col: 'last4' };
 // ==================================================
 
 type Cat = { id: string | number; name: string; bucket: string };
 type Tx = Record<string, any>;
+type Row = Record<string, any>;
+const PAY_EXTRA: Record<string, string> = { conta_salario: 'Conta salário' };
 
 const BUCKET_LABEL: Record<string, string> = {
   essential: 'Essencial',
@@ -57,6 +61,10 @@ export default function Lancamentos() {
   const [date, setDate] = useState('');
   const [cat, setCat] = useState('');
   const [pay, setPay] = useState('pix');
+  const [bank, setBank] = useState('');
+  const [card, setCard] = useState('');
+  const [banks, setBanks] = useState<Row[]>([]);
+  const [cards, setCards] = useState<Row[]>([]);
   const [msg, setMsg] = useState('');
   const [bucketFilter, setBucketFilter] = useState<'all' | 'essential' | 'free'>('all');
   const [catFilter, setCatFilter] = useState('all');
@@ -88,6 +96,10 @@ export default function Lancamentos() {
     setLoading(true);
     const { data: c } = await supabase.from('categories').select('id, name, bucket').order('name');
     setCats((c as Cat[]) ?? []);
+    const { data: b } = await supabase.from(BANK.table).select('*').order(BANK.nameCol);
+    setBanks(b ?? []);
+    const { data: cd } = await supabase.from(CARD.table).select('*');
+    setCards(cd ?? []);
 
     const start = monthIso(month);
     const end = monthIso(new Date(month.getFullYear(), month.getMonth() + 1, 1));
@@ -123,6 +135,8 @@ export default function Lancamentos() {
     setDate(today());
     setCat('');
     setPay('pix');
+    setBank('');
+    setCard('');
     setOpen(false);
   }
 
@@ -131,6 +145,8 @@ export default function Lancamentos() {
     const value = Number(amount.replace(',', '.'));
     if (!value || value <= 0) return setMsg('Erro: informe um valor válido.');
     if (!cat) return setMsg('Erro: escolha uma categoria.');
+    if (!bank) return setMsg('Erro: escolha um banco.');
+    if (pay === 'credito' && !card) return setMsg('Erro: escolha o cartão.');
     setMsg('Salvando...');
 
     const payload: Record<string, any> = {
@@ -138,6 +154,8 @@ export default function Lancamentos() {
       [COL.date]: date,
       [COL.cat]: cat,
       payment_method: pay,
+      [BANK.fk]: bank,
+      [CARD.fk]: pay === 'credito' ? card : null,
     };
     if (COL.desc) payload[COL.desc] = desc;
 
@@ -166,6 +184,8 @@ export default function Lancamentos() {
     setDate(t[COL.date]);
     setCat(String(t[COL.cat] ?? ''));
     setPay(t.payment_method ?? 'pix');
+    setBank(String(t[BANK.fk] ?? ''));
+    setCard(String(t[CARD.fk] ?? ''));
     setOpen(true);
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }
@@ -203,6 +223,12 @@ export default function Lancamentos() {
   const filtering = bucketFilter !== 'all' || catFilter !== 'all';
 
   const isError = msg.startsWith('Erro');
+  const bankCards = cards.filter((c) => String(c[CARD.bankFk]) === bank);
+  const bankName = (id: unknown) => banks.find((b) => String(b.id) === String(id))?.[BANK.nameCol];
+  const cardLabel = (id: unknown) => {
+    const c = cards.find((x) => String(x.id) === String(id));
+    return c ? `${c[CARD.nameCol] ?? 'Cartão'} •••• ${c[CARD.last4Col] ?? ''}` : '';
+  };
 
   return (
     <main className="min-h-screen bg-slate-950 text-slate-100">
@@ -286,13 +312,40 @@ export default function Lancamentos() {
             </div>
 
             <div>
+              <span className={label}>Banco</span>
+              <select
+                value={bank}
+                onChange={(e) => {
+                  setBank(e.target.value);
+                  setCard('');
+                }}
+                className={select}
+              >
+                <option value="" className="text-black">Selecione...</option>
+                {banks.map((b) => (
+                  <option key={b.id} value={String(b.id)} className="text-black">
+                    {b[BANK.nameCol]}
+                  </option>
+                ))}
+              </select>
+              {banks.length === 0 && (
+                <Link href="/perfil/bancos" className="mt-1 block text-xs text-emerald-300 hover:underline">
+                  Nenhum banco cadastrado — cadastrar agora
+                </Link>
+              )}
+            </div>
+
+            <div>
               <span className={label}>Pagamento</span>
               <div className="grid grid-cols-4 gap-2 rounded-xl bg-white/5 p-1">
                 {Object.entries(PAY_LABEL).map(([k, v]) => (
                   <button
                     key={k}
                     type="button"
-                    onClick={() => setPay(k)}
+                    onClick={() => {
+                      setPay(k);
+                      if (k !== 'credito') setCard('');
+                    }}
                     className={`rounded-lg py-2 text-xs font-medium transition sm:text-sm ${
                       pay === k ? 'bg-emerald-500 text-slate-950' : 'text-slate-300 hover:bg-white/5'
                     }`}
@@ -302,6 +355,30 @@ export default function Lancamentos() {
                 ))}
               </div>
             </div>
+
+            {pay === 'credito' && (
+              <div>
+                <span className={label}>Cartão</span>
+                <select
+                  value={card}
+                  onChange={(e) => setCard(e.target.value)}
+                  disabled={!bank}
+                  className={select}
+                >
+                  <option value="" className="text-black">
+                    {bank ? 'Selecione...' : 'Escolha o banco primeiro'}
+                  </option>
+                  {bankCards.map((c) => (
+                    <option key={c.id} value={String(c.id)} className="text-black">
+                      {c[CARD.nameCol]} •••• {c[CARD.last4Col]}
+                    </option>
+                  ))}
+                </select>
+                {bank && bankCards.length === 0 && (
+                  <p className="mt-1 text-xs text-amber-300">Este banco não tem cartões cadastrados.</p>
+                )}
+              </div>
+            )}
 
             <div className="flex gap-2 pt-1">
               <button type="submit"
@@ -491,7 +568,15 @@ export default function Lancamentos() {
                             )
                           )}
                           {t.payment_method && (
-                            <span className="text-slate-500">· {PAY_LABEL[t.payment_method] ?? t.payment_method}</span>
+                            <span className="text-slate-500">
+                              · {PAY_LABEL[t.payment_method] ?? PAY_EXTRA[t.payment_method] ?? t.payment_method}
+                            </span>
+                          )}
+                          {t[BANK.fk] && bankName(t[BANK.fk]) && (
+                            <span className="text-slate-500">
+                              · {bankName(t[BANK.fk])}
+                              {t[CARD.fk] && cardLabel(t[CARD.fk]) ? ` (${cardLabel(t[CARD.fk])})` : ''}
+                            </span>
                           )}
                         </div>
 

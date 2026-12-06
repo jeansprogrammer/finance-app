@@ -159,11 +159,14 @@ function LaunchModal({ kind, onClose }: { kind: Kind; onClose: () => void }) {
   const [msg, setMsg] = useState('');
   const [saving, setSaving] = useState(false);
   const [invName, setInvName] = useState('');
-  const [institution, setInstitution] = useState('');
+  const [bank, setBank] = useState('');
   const [invKind, setInvKind] = useState('');
   const [liquidity, setLiquidity] = useState<'immediate' | 'maturity'>('immediate');
   const [redeemAt, setRedeemAt] = useState('');
   const [notes, setNotes] = useState('');
+  const [card, setCard] = useState('');
+  const [banks, setBanks] = useState<{ id: string; name: string }[]>([]);
+  const [cards, setCards] = useState<{ id: string; bank_id: string; name_on_card: string; last4: string }[]>([]);
 
   const parcelado = kind === 'expense' && pay === 'credito' && total > 1;
   const recorrente = kind === 'expense' && recurring && !parcelado;
@@ -180,6 +183,15 @@ function LaunchModal({ kind, onClose }: { kind: Kind; onClose: () => void }) {
   }, [isInv]);
 
   useEffect(() => {
+    supabase.from('banks').select('id, name').order('name').then(({ data }) => setBanks(data ?? []));
+    supabase
+      .from('cards')
+      .select('id, bank_id, name_on_card, last4')
+      .order('created_at')
+      .then(({ data }) => setCards(data ?? []));
+  }, []);
+
+  useEffect(() => {
     const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
@@ -192,6 +204,8 @@ function LaunchModal({ kind, onClose }: { kind: Kind; onClose: () => void }) {
     if (isInv && !invName.trim()) return setMsg('Informe o nome do investimento.');
     if (!value || value <= 0) return setMsg('Informe um valor válido.');
     if (!date) return setMsg('Informe a data.');
+    if (!bank) return setMsg('Escolha o banco.');
+    if (kind === 'expense' && pay === 'credito' && bankCards.length > 0 && !card) return setMsg('Escolha o cartão.');
     if (!isInv && !cat) return setMsg('Escolha uma categoria.');
     if (parcelado && current > total) return setMsg('A parcela atual não pode ser maior que o total.');
     if (isInv && liquidity === 'maturity') {
@@ -214,6 +228,8 @@ function LaunchModal({ kind, onClose }: { kind: Kind; onClose: () => void }) {
       amount_cents: cents,
       category_id: cat || null,
       payment_method: pay,
+      bank_id: bank,
+      card_id: kind === 'expense' && pay === 'credito' ? card || null : null,
     };
     let rows: Record<string, unknown>[];
     if (isInv) {
@@ -221,7 +237,8 @@ function LaunchModal({ kind, onClose }: { kind: Kind; onClose: () => void }) {
         {
           user_id: u.user.id,
           name: invName.trim(),
-          institution: institution.trim() || null,
+          institution: banks.find((b) => b.id === bank)?.name ?? null,
+          bank_id: bank,
           kind: invKind.trim() || null,
           amount_cents: cents,
           applied_at: date,
@@ -250,6 +267,40 @@ function LaunchModal({ kind, onClose }: { kind: Kind; onClose: () => void }) {
     if (pathname.startsWith(to)) window.location.reload();
     else router.push(to);
   }
+
+  const bankCards = cards.filter((c) => c.bank_id === bank);
+  const bankField = (
+    <div>
+      <span className={LABEL}>Banco</span>
+      <select
+        value={bank}
+        onChange={(e) => {
+          setBank(e.target.value);
+          setCard('');
+        }}
+        className={FIELD + ' appearance-none'}
+      >
+        <option value="" className="text-black">
+          {banks.length ? 'Selecione...' : 'Cadastre um banco no Perfil'}
+        </option>
+        {banks.map((b) => (
+          <option key={b.id} value={b.id} className="text-black">{b.name}</option>
+        ))}
+      </select>
+    </div>
+  );
+  const cardField =
+    kind === 'expense' && pay === 'credito' && bankCards.length > 0 ? (
+      <div>
+        <span className={LABEL}>Cartão</span>
+        <select value={card} onChange={(e) => setCard(e.target.value)} className={FIELD + ' appearance-none'}>
+          <option value="" className="text-black">Selecione...</option>
+          {bankCards.map((c) => (
+            <option key={c.id} value={c.id} className="text-black">{c.name_on_card} •••• {c.last4}</option>
+          ))}
+        </select>
+      </div>
+    ) : null;
 
   const options =
     kind === 'income'
@@ -313,8 +364,7 @@ function LaunchModal({ kind, onClose }: { kind: Kind; onClose: () => void }) {
           <>
             <div className="grid grid-cols-2 gap-3">
               <div>
-                <span className={LABEL}>Instituição</span>
-                <input value={institution} onChange={(e) => setInstitution(e.target.value)} placeholder="Ex.: Nubank" className={FIELD} />
+                {bankField}
               </div>
               <div>
                 <span className={LABEL}>Tipo</span>
@@ -383,6 +433,8 @@ function LaunchModal({ kind, onClose }: { kind: Kind; onClose: () => void }) {
                 ))}
               </div>
             </div>
+            {bankField}
+            {cardField}
             {kind === 'expense' && pay === 'credito' && (
               <div className="grid grid-cols-2 gap-3">
                 <div>
