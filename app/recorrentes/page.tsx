@@ -354,20 +354,7 @@ export default function Recorrentes() {
           )}
         </section>
 
-        {/* Links rápidos */}
-        <nav className="grid grid-cols-3 gap-2 text-center text-sm">
-          {[
-            { href: '/dashboard', label: 'Dashboard', icon: '📊' },
-            { href: '/lancamentos', label: 'Lançamentos', icon: '🧾' },
-            { href: '/metas', label: 'Metas', icon: '🎯' },
-          ].map((l) => (
-            <Link key={l.href} href={l.href}
-              className="rounded-xl border border-white/10 bg-slate-900 p-3 transition hover:border-white/20">
-              <div className="text-xl">{l.icon}</div>
-              {l.label}
-            </Link>
-          ))}
-        </nav>
+
       </div>
     </main>
   );
