@@ -90,7 +90,7 @@ export default function Dashboard() {
   }
 
   return (
-    <main className="min-h-screen bg-slate-800 text-slate-100">
+    <main className="min-h-screen bg-slate-950 text-slate-100">
     <div className="mx-auto max-w-2xl space-y-5 px-4 py-6 sm:px-6">
       {/* Cabeçalho */}
       <header className="flex items-center justify-between">
@@ -104,7 +104,7 @@ export default function Dashboard() {
       </header>
 
       {/* Seletor de mês */}
-      <div className="flex items-center justify-between rounded-full border border-white/10 bg-slate-800 p-1">
+      <div className="flex items-center justify-between rounded-full border border-white/10 bg-slate-900 p-1">
         <button onClick={() => shift(-1)} aria-label="Mês anterior"
           className="h-9 w-9 rounded-full hover:bg-white/10">◀</button>
         <span className="font-semibold">{monthLabel}</span>
@@ -130,13 +130,13 @@ export default function Dashboard() {
       {loading ? (
         <div className="space-y-3">
           {[0, 1, 2, 3].map((i) => (
-            <div key={i} className="h-28 animate-pulse rounded-2xl bg-slate-800" />
+            <div key={i} className="h-28 animate-pulse rounded-2xl bg-slate-900" />
           ))}
         </div>
       ) : (
         <>
           {/* Resumo */}
-          <section className="space-y-4 rounded-2xl border border-white/10 bg-gradient-to-br from-slate-800 to-slate-800/40 p-5">
+          <section className="space-y-4 rounded-2xl border border-white/10 bg-gradient-to-br from-slate-900 to-slate-900/40 p-5">
             <div className="grid grid-cols-3 gap-2 text-center">
               <div>
                 <div className="text-xs opacity-60">Renda</div>
@@ -179,7 +179,7 @@ export default function Dashboard() {
             const width = planned > 0 ? Math.min((r / planned) * 100, 100) : 0;
             const st = status(key, planned, r);
             return (
-              <section key={key} className="space-y-3 rounded-2xl border border-white/10 bg-slate-800 p-4">
+              <section key={key} className="space-y-3 rounded-2xl border border-white/10 bg-slate-900 p-4">
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-2">
                     <span className="text-xl">{icon}</span>
@@ -230,7 +230,7 @@ export default function Dashboard() {
           { href: '/metas', label: 'Metas', icon: '🎯' },
         ].map((l) => (
           <Link key={l.href} href={l.href}
-            className="rounded-xl border border-white/10 bg-slate-800 p-3 transition hover:border-white/20">
+            className="rounded-xl border border-white/10 bg-slate-900 p-3 transition hover:border-white/20">
             <div className="text-xl">{l.icon}</div>
             {l.label}
           </Link>

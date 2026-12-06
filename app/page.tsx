@@ -25,7 +25,7 @@ export default function Home() {
 
   if (checking) {
     return (
-      <main className="flex min-h-screen items-center justify-center bg-slate-800 text-slate-400">
+      <main className="flex min-h-screen items-center justify-center bg-slate-950 text-slate-400">
         <p className="animate-pulse text-sm">Carregando...</p>
       </main>
     );
@@ -59,13 +59,13 @@ function Login() {
   }
 
   return (
-    <main className="flex min-h-screen items-center bg-slate-800 px-4 text-slate-100">
+    <main className="flex min-h-screen items-center bg-slate-950 px-4 text-slate-100">
       <form
         onSubmit={(e) => {
           e.preventDefault();
           submit('in');
         }}
-        className="mx-auto w-full max-w-sm space-y-4 rounded-2xl border border-white/10 bg-slate-800 p-6 shadow-xl shadow-black/20"
+        className="mx-auto w-full max-w-sm space-y-4 rounded-2xl border border-white/10 bg-slate-900 p-6 shadow-xl shadow-black/20"
       >
         <div className="text-center">
           <div className="text-4xl">💰</div>
