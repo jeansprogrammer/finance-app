@@ -1,40 +1,481 @@
 'use client';
+import { useEffect, useState } from 'react';
 import Link from 'next/link';
-import { usePathname } from 'next/navigation';
+import { usePathname, useRouter } from 'next/navigation';
+import { supabase } from '@/lib/supabase';
 
-const ITEMS = [
+const LEFT = [
   { href: '/dashboard', label: 'Início', icon: '📊' },
   { href: '/lancamentos', label: 'Lançamentos', icon: '🧾' },
+];
+const RIGHT = [
   { href: '/recorrentes', label: 'Recorrentes', icon: '🔁' },
   { href: '/investimentos', label: 'Investir', icon: '💰' },
-  { href: '/perfil', label: 'Perfil', icon: '👤' },
 ];
+const ROUTES = ['/dashboard', '/lancamentos', '/recorrentes', '/investimentos', '/perfil'];
+
+type Kind = 'expense' | 'income' | 'investment';
+
+const ACTIONS: { kind: Kind; label: string; icon: string; cls: string }[] = [
+  { kind: 'expense', label: 'Nova despesa', icon: '💸', cls: 'bg-red-500/15 text-red-300' },
+  { kind: 'income', label: 'Nova receita', icon: '💵', cls: 'bg-emerald-500/15 text-emerald-300' },
+  { kind: 'investment', label: 'Novo investimento', icon: '📈', cls: 'bg-blue-500/15 text-blue-300' },
+];
+const TARGET: Record<Kind, string> = {
+  expense: '/lancamentos',
+  income: '/lancamentos',
+  investment: '/investimentos',
+};
+const PAY: Record<string, string> = { credito: 'Crédito', debito: 'Débito', pix: 'Pix', dinheiro: 'Dinheiro' };
+const PAY_INCOME: Record<string, string> = { conta_salario: 'Conta salário', pix: 'Pix', dinheiro: 'Dinheiro' };
+const pad2 = (n: number) => String(n).padStart(2, '0');
+const addMonths = (iso: string, n: number) => {
+  const [y, m, d] = iso.split('-').map(Number);
+  const last = new Date(y, m - 1 + n + 1, 0).getDate();
+  const t = new Date(y, m - 1 + n, 1);
+  return `${t.getFullYear()}-${pad2(t.getMonth() + 1)}-${pad2(Math.min(d, last))}`;
+};
+const FIELD =
+  'w-full rounded-xl border border-white/10 bg-white/5 px-4 py-3 text-sm placeholder:text-slate-500 outline-none transition focus:border-emerald-400/60 focus:ring-2 focus:ring-emerald-400/20';
+const LABEL = 'mb-1 block text-xs font-medium uppercase tracking-wide text-slate-400';
+const today = () => {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+};
 
 export default function BottomNav() {
   const pathname = usePathname();
-  if (!ITEMS.some((i) => pathname.startsWith(i.href))) return null;
+  const [menu, setMenu] = useState(false);
+  const [modal, setModal] = useState<Kind | null>(null);
+
+  useEffect(() => setMenu(false), [pathname]);
+  useEffect(() => {
+    if (!menu) return;
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && setMenu(false);
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [menu]);
+
+  if (!ROUTES.some((r) => pathname.startsWith(r))) return null;
+
+  const item = (i: { href: string; label: string; icon: string }) => {
+    const active = pathname.startsWith(i.href);
+    return (
+      <Link
+        key={i.href}
+        href={i.href}
+        aria-current={active ? 'page' : undefined}
+        className={`flex flex-col items-center gap-0.5 py-2.5 text-[11px] font-medium transition ${
+          active ? 'text-emerald-400' : 'text-slate-400 hover:text-slate-200'
+        }`}
+      >
+        <span className={`text-xl leading-none ${active ? '' : 'opacity-70'}`}>{i.icon}</span>
+        {i.label}
+        <span className={`mt-0.5 h-0.5 w-6 rounded-full ${active ? 'bg-emerald-400' : 'bg-transparent'}`} />
+      </Link>
+    );
+  };
 
   return (
-    <nav className="fixed inset-x-0 bottom-0 z-50 border-t border-white/10 bg-slate-900/95 pb-[env(safe-area-inset-bottom)] backdrop-blur">
-      <div className="mx-auto grid max-w-2xl grid-cols-5">
-        {ITEMS.map((i) => {
-          const active = pathname.startsWith(i.href);
-          return (
-            <Link
-              key={i.href}
-              href={i.href}
-              aria-current={active ? 'page' : undefined}
-              className={`flex flex-col items-center gap-0.5 py-2.5 text-[11px] font-medium transition ${
-                active ? 'text-emerald-400' : 'text-slate-400 hover:text-slate-200'
-              }`}
+    <>
+      {/* Perfil: círculo flutuante fixo */}
+      <Link
+        href="/perfil"
+        aria-label="Perfil"
+        aria-current={pathname.startsWith('/perfil') ? 'page' : undefined}
+        className={`fixed right-4 top-[calc(env(safe-area-inset-top)+0.75rem)] z-50 flex h-11 w-11 items-center justify-center rounded-full bg-slate-800 text-xl shadow-lg shadow-black/40 ring-2 transition hover:bg-slate-700 ${
+          pathname.startsWith('/perfil') ? 'ring-emerald-400' : 'ring-white/20'
+        }`}
+      >
+        👤
+      </Link>
+
+      {/* Menu do botão Lançar */}
+      {menu && (
+        <div className="fixed inset-0 z-[60]">
+          <button
+            type="button"
+            aria-label="Fechar"
+            onClick={() => setMenu(false)}
+            className="absolute inset-0 bg-black/60"
+          />
+          <div className="absolute inset-x-0 bottom-[calc(env(safe-area-inset-bottom)+6rem)] mx-auto w-[calc(100%-2rem)] max-w-sm space-y-2 rounded-2xl border border-white/10 bg-slate-900 p-3 shadow-2xl">
+            <p className="px-2 pb-1 text-xs font-medium uppercase tracking-wide text-slate-400">O que deseja lançar?</p>
+            {ACTIONS.map((a) => (
+              <button
+                key={a.kind}
+                type="button"
+                onClick={() => {
+                  setMenu(false);
+                  setModal(a.kind);
+                }}
+                className="flex w-full items-center gap-3 rounded-xl px-3 py-3 text-left text-sm font-semibold transition hover:bg-white/5"
+              >
+                <span className={`flex h-10 w-10 items-center justify-center rounded-full text-lg ${a.cls}`}>{a.icon}</span>
+                {a.label}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {modal && <LaunchModal kind={modal} onClose={() => setModal(null)} />}
+
+      <nav className="fixed inset-x-0 bottom-0 z-[70] border-t border-white/10 bg-slate-900/95 pb-[env(safe-area-inset-bottom)] backdrop-blur">
+        <div className="mx-auto grid max-w-2xl grid-cols-5">
+          {LEFT.map(item)}
+          <div className="flex justify-center">
+            <button
+              type="button"
+              onClick={() => setMenu((v) => !v)}
+              aria-expanded={menu}
+              className="-mt-6 flex h-16 w-16 flex-col items-center justify-center rounded-full bg-white text-slate-950 shadow-xl shadow-black/40 ring-4 ring-slate-950 transition active:scale-95"
             >
-              <span className={`text-xl leading-none ${active ? '' : 'opacity-70'}`}>{i.icon}</span>
-              {i.label}
-              <span className={`mt-0.5 h-0.5 w-6 rounded-full ${active ? 'bg-emerald-400' : 'bg-transparent'}`} />
-            </Link>
-          );
-        })}
-      </div>
-    </nav>
+              <span className={`text-2xl font-bold leading-none transition-transform ${menu ? 'rotate-45' : ''}`}>+</span>
+              <span className="text-[11px] font-bold">Lançar</span>
+            </button>
+          </div>
+          {RIGHT.map(item)}
+        </div>
+      </nav>
+    </>
+  );
+}
+
+function LaunchModal({ kind, onClose }: { kind: Kind; onClose: () => void }) {
+  const router = useRouter();
+  const pathname = usePathname();
+  const isInv = kind === 'investment';
+  const [cats, setCats] = useState<{ id: string | number; name: string; bucket: string; kind?: string }[]>([]);
+  const [desc, setDesc] = useState('');
+  const [amount, setAmount] = useState('');
+  const [date, setDate] = useState(today());
+  const [cat, setCat] = useState('');
+  const [pay, setPay] = useState(kind === 'income' ? 'conta_salario' : 'credito');
+  const [total, setTotal] = useState(1);
+  const [current, setCurrent] = useState(1);
+  const [recurring, setRecurring] = useState(false);
+  const [months, setMonths] = useState(1);
+  const [msg, setMsg] = useState('');
+  const [saving, setSaving] = useState(false);
+  const [invName, setInvName] = useState('');
+  const [institution, setInstitution] = useState('');
+  const [invKind, setInvKind] = useState('');
+  const [liquidity, setLiquidity] = useState<'immediate' | 'maturity'>('immediate');
+  const [redeemAt, setRedeemAt] = useState('');
+  const [notes, setNotes] = useState('');
+
+  const parcelado = kind === 'expense' && pay === 'credito' && total > 1;
+  const recorrente = kind === 'expense' && recurring && !parcelado;
+
+  const meta = ACTIONS.find((a) => a.kind === kind)!;
+
+  useEffect(() => {
+    if (isInv) return;
+    supabase
+      .from('categories')
+      .select('id, name, bucket, kind')
+      .order('name')
+      .then(({ data }) => setCats(data ?? []));
+  }, [isInv]);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [onClose]);
+
+  async function submit(e: React.FormEvent) {
+    e.preventDefault();
+    const value = Number(amount.replace(',', '.'));
+    if (!isInv && !desc.trim()) return setMsg('Informe a descrição.');
+    if (isInv && !invName.trim()) return setMsg('Informe o nome do investimento.');
+    if (!value || value <= 0) return setMsg('Informe um valor válido.');
+    if (!date) return setMsg('Informe a data.');
+    if (!isInv && !cat) return setMsg('Escolha uma categoria.');
+    if (parcelado && current > total) return setMsg('A parcela atual não pode ser maior que o total.');
+    if (isInv && liquidity === 'maturity') {
+      if (!redeemAt) return setMsg('Informe a data de resgate.');
+      if (redeemAt < date) return setMsg('O resgate não pode ser antes da aplicação.');
+    }
+
+    setSaving(true);
+    setMsg('');
+    const { data: u } = await supabase.auth.getUser();
+    if (!u.user) {
+      setSaving(false);
+      return setMsg('Faça login.');
+    }
+    const cents = Math.round(value * 100);
+    const base = {
+      user_id: u.user.id,
+      type: kind,
+      description: desc.trim(),
+      amount_cents: cents,
+      category_id: cat || null,
+      payment_method: pay,
+    };
+    let rows: Record<string, unknown>[];
+    if (isInv) {
+      rows = [
+        {
+          user_id: u.user.id,
+          name: invName.trim(),
+          institution: institution.trim() || null,
+          kind: invKind.trim() || null,
+          amount_cents: cents,
+          applied_at: date,
+          liquidity,
+          redeem_at: liquidity === 'maturity' ? redeemAt : null,
+          notes: notes.trim() || null,
+        },
+      ];
+    } else if (parcelado) {
+      rows = Array.from({ length: total - current + 1 }, (_, k) => ({
+        ...base,
+        date: addMonths(date, k),
+        description: `${desc.trim()} (${current + k}/${total})`,
+      }));
+    } else if (recorrente) {
+      rows = Array.from({ length: months + 1 }, (_, k) => ({ ...base, date: addMonths(date, k) }));
+    } else {
+      rows = [{ ...base, date }];
+    }
+    const { error } = await supabase.from(isInv ? 'investments' : 'transactions').insert(rows);
+    setSaving(false);
+    if (error) return setMsg(error.message);
+
+    onClose();
+    const to = TARGET[kind];
+    if (pathname.startsWith(to)) window.location.reload();
+    else router.push(to);
+  }
+
+  const options =
+    kind === 'income'
+      ? cats.filter((c) => c.kind === 'income')
+      : cats.filter((c) => c.kind !== 'income' && c.bucket !== 'investment');
+
+  return (
+    <div className="fixed inset-0 z-[80] flex items-end justify-center sm:items-center">
+      <button type="button" aria-label="Fechar" onClick={onClose} className="absolute inset-0 bg-black/70" />
+      <form
+        onSubmit={submit}
+        className="relative max-h-[90vh] w-full max-w-md space-y-4 overflow-y-auto rounded-t-3xl border border-white/10 bg-slate-900 p-5 shadow-2xl sm:rounded-3xl"
+      >
+        <div className="flex items-center justify-between">
+          <div className="flex items-center gap-3">
+            <span className={`flex h-10 w-10 items-center justify-center rounded-full text-lg ${meta.cls}`}>{meta.icon}</span>
+            <h2 className="text-lg font-bold">{meta.label}</h2>
+          </div>
+          <button type="button" onClick={onClose} aria-label="Fechar" className="h-9 w-9 rounded-full text-slate-400 hover:bg-white/10">
+            ✕
+          </button>
+        </div>
+
+        {msg && (
+          <div className="rounded-xl border border-red-400/30 bg-red-500/10 px-4 py-2.5 text-sm text-red-300">{msg}</div>
+        )}
+
+        {isInv && (
+          <div>
+            <span className={LABEL}>Nome</span>
+            <input value={invName} onChange={(e) => setInvName(e.target.value)} placeholder="Ex.: CDB Banco X" className={FIELD} />
+          </div>
+        )}
+
+        {!isInv && (
+          <div>
+            <span className={LABEL}>Descrição</span>
+            <input value={desc} onChange={(e) => setDesc(e.target.value)} placeholder="Ex.: Mercado" className={FIELD} />
+          </div>
+        )}
+
+        <div className="grid grid-cols-2 gap-3">
+          <div>
+            <span className={LABEL}>{parcelado ? 'Valor da parcela (R$)' : 'Valor (R$)'}</span>
+            <input
+              inputMode="decimal"
+              placeholder="0,00"
+              value={amount}
+              onChange={(e) => setAmount(e.target.value)}
+              className={FIELD}
+              autoFocus
+            />
+          </div>
+          <div>
+            <span className={LABEL}>{isInv ? 'Data da aplicação' : 'Data'}</span>
+            <input type="date" value={date} onChange={(e) => setDate(e.target.value)} className={FIELD} />
+          </div>
+        </div>
+
+        {isInv && (
+          <>
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <span className={LABEL}>Instituição</span>
+                <input value={institution} onChange={(e) => setInstitution(e.target.value)} placeholder="Ex.: Nubank" className={FIELD} />
+              </div>
+              <div>
+                <span className={LABEL}>Tipo</span>
+                <input value={invKind} onChange={(e) => setInvKind(e.target.value)} placeholder="Ex.: CDB, Ações" className={FIELD} />
+              </div>
+            </div>
+
+            <div>
+              <span className={LABEL}>Liquidez</span>
+              <div className="grid grid-cols-2 gap-2 rounded-xl bg-white/5 p-1">
+                {([['immediate', 'Imediata'], ['maturity', 'No vencimento']] as const).map(([k, v]) => (
+                  <button
+                    key={k}
+                    type="button"
+                    onClick={() => setLiquidity(k)}
+                    className={`rounded-lg py-2 text-xs font-medium transition sm:text-sm ${
+                      liquidity === k ? 'bg-emerald-500 text-slate-950' : 'text-slate-300 hover:bg-white/5'
+                    }`}
+                  >
+                    {v}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {liquidity === 'maturity' && (
+              <div>
+                <span className={LABEL}>Data de resgate</span>
+                <input type="date" min={date} value={redeemAt} onChange={(e) => setRedeemAt(e.target.value)} className={FIELD} />
+              </div>
+            )}
+
+            <div>
+              <span className={LABEL}>Observações</span>
+              <textarea value={notes} onChange={(e) => setNotes(e.target.value)} rows={2} placeholder="Opcional" className={FIELD} />
+            </div>
+          </>
+        )}
+
+        {!isInv && (
+          <>
+            <div>
+              <span className={LABEL}>Categoria</span>
+              <select value={cat} onChange={(e) => setCat(e.target.value)} className={FIELD + ' appearance-none'}>
+                <option value="" className="text-black">Selecione...</option>
+                {options.map((c) => (
+                  <option key={c.id} value={String(c.id)} className="text-black">{c.name}</option>
+                ))}
+              </select>
+            </div>
+
+            <div>
+              <span className={LABEL}>Pagamento</span>
+              <div className={`grid ${kind === 'income' ? 'grid-cols-3' : 'grid-cols-4'} gap-2 rounded-xl bg-white/5 p-1`}>
+                {Object.entries(kind === 'income' ? PAY_INCOME : PAY).map(([k, v]) => (
+                  <button
+                    key={k}
+                    type="button"
+                    onClick={() => setPay(k)}
+                    className={`rounded-lg py-2 text-xs font-medium transition sm:text-sm ${
+                      pay === k ? 'bg-emerald-500 text-slate-950' : 'text-slate-300 hover:bg-white/5'
+                    }`}
+                  >
+                    {v}
+                  </button>
+                ))}
+              </div>
+            </div>
+            {kind === 'expense' && pay === 'credito' && (
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <span className={LABEL}>Parcelas</span>
+                  <select
+                    value={total}
+                    onChange={(e) => {
+                      const t = Number(e.target.value);
+                      setTotal(t);
+                      setCurrent((c) => Math.min(c, t));
+                    }}
+                    className={FIELD + ' appearance-none'}
+                  >
+                    {Array.from({ length: 24 }, (_, i) => i + 1).map((n) => (
+                      <option key={n} value={n} className="text-black">
+                        {n === 1 ? 'À vista (1x)' : `${n}x`}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <span className={LABEL}>Parcela atual</span>
+                  <select
+                    value={current}
+                    disabled={total === 1}
+                    onChange={(e) => setCurrent(Number(e.target.value))}
+                    className={FIELD + ' appearance-none disabled:opacity-50'}
+                  >
+                    {Array.from({ length: total }, (_, i) => i + 1).map((n) => (
+                      <option key={n} value={n} className="text-black">
+                        {n} de {total}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+            )}
+
+            {kind === 'expense' && !parcelado && (
+              <div className="space-y-3 rounded-xl bg-white/5 p-3">
+                <div className="flex items-center justify-between">
+                  <span className="text-sm font-medium">Despesa recorrente</span>
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={recurring}
+                    aria-label="Despesa recorrente"
+                    onClick={() => setRecurring((v) => !v)}
+                    className={`relative h-6 w-11 shrink-0 rounded-full transition ${recurring ? 'bg-emerald-500' : 'bg-white/15'}`}
+                  >
+                    <span
+                      className={`absolute top-0.5 h-5 w-5 rounded-full bg-white transition-all ${recurring ? 'left-[22px]' : 'left-0.5'}`}
+                    />
+                  </button>
+                </div>
+                {recurring && (
+                  <div>
+                    <span className={LABEL}>Repetir por quantos meses à frente?</span>
+                    <select
+                      value={months}
+                      onChange={(e) => setMonths(Number(e.target.value))}
+                      className={FIELD + ' appearance-none'}
+                    >
+                      {Array.from({ length: 12 }, (_, i) => i + 1).map((n) => (
+                        <option key={n} value={n} className="text-black">
+                          {n} {n === 1 ? 'mês' : 'meses'}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                )}
+              </div>
+            )}
+          </>
+        )}
+
+        <div className="flex gap-2 pt-1">
+          <button
+            type="submit"
+            disabled={saving}
+            className="flex-1 rounded-xl bg-emerald-500 py-3 text-sm font-semibold text-slate-950 transition hover:bg-emerald-400 disabled:opacity-50"
+          >
+            {saving ? 'Salvando...' : 'Lançar'}
+          </button>
+          <button
+            type="button"
+            onClick={onClose}
+            className="rounded-xl border border-white/10 px-5 text-sm text-slate-300 transition hover:bg-white/5"
+          >
+            Cancelar
+          </button>
+        </div>
+      </form>
+    </div>
   );
 }

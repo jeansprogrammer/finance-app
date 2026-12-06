@@ -58,6 +58,31 @@ export default function Lancamentos() {
   const [cat, setCat] = useState('');
   const [pay, setPay] = useState('pix');
   const [msg, setMsg] = useState('');
+  const [bucketFilter, setBucketFilter] = useState<'all' | 'essential' | 'free'>('all');
+  const [catFilter, setCatFilter] = useState('all');
+  const [toDelete, setToDelete] = useState<Tx | null>(null);
+  const [deleting, setDeleting] = useState(false);
+
+  // Fecha o pop-up de exclusão com Esc
+  useEffect(() => {
+    if (!toDelete) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !deleting) setToDelete(null);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [toDelete, deleting]);
+
+  // Fecha o pop-up com Esc
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') reset();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open]);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -145,9 +170,12 @@ export default function Lancamentos() {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }
 
-  async function remove(id: string | number) {
-    if (!confirm('Excluir este lançamento?')) return;
-    const { error } = await supabase.from('transactions').delete().eq('id', id);
+  async function confirmRemove() {
+    if (!toDelete) return;
+    setDeleting(true);
+    const { error } = await supabase.from('transactions').delete().eq('id', toDelete.id);
+    setDeleting(false);
+    setToDelete(null);
     if (error) return setMsg('Erro: ' + error.message);
     setMsg('Excluído ✅');
     load();
@@ -165,6 +193,15 @@ export default function Lancamentos() {
     .reduce((s, t) => s + (Number(t[COL.amount]) || 0), 0);
   const balance = incomes - expenses;
 
+  const catOptions = cats.filter((c) => bucketFilter === 'all' || c.bucket === bucketFilter);
+  const filtered = txs.filter((t) => {
+    const c = Array.isArray(t.categories) ? t.categories[0] : t.categories;
+    if (bucketFilter !== 'all' && c?.bucket !== bucketFilter) return false;
+    if (catFilter !== 'all' && String(t[COL.cat]) !== catFilter) return false;
+    return true;
+  });
+  const filtering = bucketFilter !== 'all' || catFilter !== 'all';
+
   const isError = msg.startsWith('Erro');
 
   return (
@@ -178,12 +215,7 @@ export default function Lancamentos() {
             </Link>
             <h1 className="text-2xl font-bold tracking-tight">Lançamentos</h1>
           </div>
-          <button
-            onClick={() => (open ? reset() : setOpen(true))}
-            className="rounded-xl bg-emerald-500 px-4 py-2.5 text-sm font-semibold text-slate-950 shadow-lg shadow-emerald-500/20 transition hover:bg-emerald-400"
-          >
-            {open ? 'Fechar' : '+ Novo'}
-          </button>
+
         </header>
 
         {/* Aviso */}
@@ -201,13 +233,24 @@ export default function Lancamentos() {
 
         {/* Formulário */}
         {open && (
+          <div
+            className="fixed inset-0 z-[60] flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm"
+            onClick={reset}
+          >
           <form
             onSubmit={save}
-            className="space-y-4 rounded-2xl border border-white/10 bg-slate-900 p-5"
+            onClick={(e) => e.stopPropagation()}
+            className="max-h-[90vh] w-full max-w-md space-y-4 overflow-y-auto rounded-2xl border border-white/10 bg-slate-900 p-5 shadow-2xl"
           >
             <h2 className="font-semibold">
               {editing !== null ? 'Editar lançamento' : 'Novo lançamento'}
             </h2>
+
+            {isError && (
+              <div className="rounded-xl border border-red-400/30 bg-red-500/10 px-4 py-3 text-sm text-red-300">
+                {msg}
+              </div>
+            )}
 
             {COL.desc && (
               <div>
@@ -271,6 +314,65 @@ export default function Lancamentos() {
               </button>
             </div>
           </form>
+          </div>
+        )}
+
+        {/* Pop-up de exclusão */}
+        {toDelete && (
+          <div
+            className="fixed inset-0 z-[60] flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm"
+            onClick={() => !deleting && setToDelete(null)}
+          >
+            <div
+              role="alertdialog"
+              aria-modal="true"
+              onClick={(e) => e.stopPropagation()}
+              className="w-full max-w-sm space-y-4 rounded-2xl border border-white/10 bg-slate-900 p-5 shadow-2xl"
+            >
+              <div className="flex items-center gap-3">
+                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-red-500/15 text-lg">
+                  🗑️
+                </div>
+                <div>
+                  <h2 className="font-semibold">Excluir lançamento?</h2>
+                  <p className="text-xs text-slate-400">Essa ação não pode ser desfeita.</p>
+                </div>
+              </div>
+
+              <div className="rounded-xl border border-white/10 bg-white/5 p-3 text-sm">
+                <div className="truncate font-medium">
+                  {(COL.desc && toDelete[COL.desc]) ||
+                    (Array.isArray(toDelete.categories) ? toDelete.categories[0] : toDelete.categories)?.name ||
+                    (toDelete.type === 'income' ? 'Receita' : 'Sem descrição')}
+                </div>
+                <div className="mt-1 flex items-center justify-between text-xs text-slate-400">
+                  <span>{new Date(toDelete[COL.date] + 'T00:00:00').toLocaleDateString('pt-BR')}</span>
+                  <span className={`font-bold ${toDelete.type === 'income' ? 'text-emerald-300' : 'text-red-300'}`}>
+                    {brl((Number(toDelete[COL.amount]) || 0) / 100)}
+                  </span>
+                </div>
+              </div>
+
+              <div className="flex gap-2 pt-1">
+                <button
+                  type="button"
+                  onClick={confirmRemove}
+                  disabled={deleting}
+                  className="flex-1 rounded-xl bg-red-500 py-3 text-sm font-semibold text-white transition hover:bg-red-400 disabled:opacity-60"
+                >
+                  {deleting ? 'Excluindo...' : 'Excluir'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setToDelete(null)}
+                  disabled={deleting}
+                  className="rounded-xl border border-white/10 px-5 text-sm text-slate-300 transition hover:bg-white/5 disabled:opacity-60"
+                >
+                  Cancelar
+                </button>
+              </div>
+            </div>
+          </div>
         )}
 
         {/* Seletor de mês */}
@@ -281,6 +383,43 @@ export default function Lancamentos() {
           <button onClick={() => shift(1)} aria-label="Próximo mês"
             className="h-9 w-9 rounded-full hover:bg-white/10">▶</button>
         </div>
+
+        {/* Filtros */}
+        <section className="space-y-3">
+          <div className="grid grid-cols-3 gap-2 rounded-xl bg-white/5 p-1">
+            {([['all', 'Todos'], ['essential', 'Essencial'], ['free', 'Livre']] as const).map(([k, v]) => (
+              <button
+                key={k}
+                type="button"
+                onClick={() => {
+                  setBucketFilter(k);
+                  setCatFilter('all');
+                }}
+                className={`rounded-lg py-2 text-sm font-medium transition ${
+                  bucketFilter === k ? 'bg-emerald-500 text-slate-950' : 'text-slate-300 hover:bg-white/5'
+                }`}
+              >
+                {v}
+              </button>
+            ))}
+          </div>
+          <select
+            value={catFilter}
+            onChange={(e) => setCatFilter(e.target.value)}
+            aria-label="Filtrar por categoria"
+            className={select}
+          >
+            <option value="all" className="text-black">Todas as categorias</option>
+            {catOptions.map((c) => (
+              <option key={c.id} value={String(c.id)} className="text-black">{c.name}</option>
+            ))}
+          </select>
+          {filtering && (
+            <p className="text-center text-xs text-slate-400">
+              Mostrando {filtered.length} de {txs.length} lançamento{txs.length === 1 ? '' : 's'}
+            </p>
+          )}
+        </section>
 
         {/* Resumo */}
         <section className="rounded-2xl border border-white/10 bg-gradient-to-br from-slate-900 to-slate-900/40 p-5">
@@ -313,7 +452,7 @@ export default function Lancamentos() {
             ))
           ) : (
             <>
-              {txs.map((t) => {
+              {filtered.map((t) => {
                 const c = Array.isArray(t.categories) ? t.categories[0] : t.categories;
                 const isIncome = t.type === 'income';
                 const title = (COL.desc && t[COL.desc]) || c?.name || (isIncome ? 'Receita' : 'Sem descrição');
@@ -360,7 +499,7 @@ export default function Lancamentos() {
                           <button onClick={() => edit(t)} className="text-slate-300 hover:text-white">
                             ✏️ Editar
                           </button>
-                          <button onClick={() => remove(t.id)} className="text-red-400 hover:text-red-300">
+                          <button onClick={() => setToDelete(t)} className="text-red-400 hover:text-red-300">
                             🗑️ Excluir
                           </button>
                         </div>
@@ -370,19 +509,34 @@ export default function Lancamentos() {
                 );
               })}
 
-              {txs.length === 0 && (
+              {filtered.length === 0 && (
                 <div className="rounded-2xl border border-dashed border-white/15 p-10 text-center">
                   <p className="text-3xl">🧾</p>
-                  <p className="mt-2 font-medium">Nenhum lançamento neste mês</p>
-                  <p className="text-sm text-slate-400">Toque em “+ Novo” para registrar um gasto.</p>
+                  <p className="mt-2 font-medium">
+                    {filtering ? 'Nenhum lançamento com esses filtros' : 'Nenhum lançamento neste mês'}
+                  </p>
+                  <p className="text-sm text-slate-400">Use o botão Lançar para registrar um gasto.</p>
                 </div>
               )}
             </>
           )}
         </section>
+
+        {/* Links rápidos */}
+        <nav className="grid grid-cols-3 gap-2 text-center text-sm">
+          {[
+            { href: '/dashboard', label: 'Dashboard', icon: '📊' },
+            { href: '/recorrentes', label: 'Recorrentes', icon: '🔁' },
+            { href: '/investimentos', label: 'Investimentos', icon: '💰' },
+          ].map((l) => (
+            <Link key={l.href} href={l.href}
+              className="rounded-xl border border-white/10 bg-slate-900 p-3 transition hover:border-white/20">
+              <div className="text-xl">{l.icon}</div>
+              {l.label}
+            </Link>
+          ))}
+        </nav>
       </div>
     </main>
   );
 }
-
-

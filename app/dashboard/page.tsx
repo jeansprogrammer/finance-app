@@ -13,6 +13,111 @@ const BUCKETS: { key: Bucket; label: string; icon: string; bar: string; dot: str
 
 const brl = (n: number) =>
   n.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+const HREF: Record<Bucket, string> = {
+  essential: '/lancamentos?bucket=essential',
+  investment: '/investimentos',
+  free: '/lancamentos?bucket=free',
+};
+
+type CatSlice = { name: string; bucket: Bucket; value: number };
+const PALETTE = ['#3b82f6', '#10b981', '#f59e0b', '#ef4444', '#8b5cf6', '#06b6d4', '#ec4899', '#64748b'];
+
+function CategoryChart({ data }: { data: CatSlice[] }) {
+  const [hover, setHover] = useState<number | null>(null);
+  const [pinned, setPinned] = useState<number | null>(null);
+
+  const top = data.slice(0, 7);
+  const rest = data.slice(7).reduce((s, d) => s + d.value, 0);
+  const slices: CatSlice[] = rest > 0 ? [...top, { name: 'Outras', bucket: 'free', value: rest }] : top;
+  const total = slices.reduce((s, d) => s + d.value, 0);
+  const active = hover ?? pinned;
+
+  if (total <= 0) {
+    return (
+      <section className="rounded-2xl border border-white/10 bg-slate-900 p-5 text-center">
+        <h2 className="font-semibold">Gastos por categoria</h2>
+        <p className="mt-2 text-sm text-slate-400">Nenhum gasto neste mês.</p>
+      </section>
+    );
+  }
+
+  const R = 40;
+  const C = 2 * Math.PI * R;
+  let acc = 0;
+  const cur = active !== null ? slices[active] : null;
+
+  return (
+    <section className="space-y-4 rounded-2xl border border-white/10 bg-slate-900 p-5">
+      <h2 className="font-semibold">Gastos por categoria</h2>
+      <div className="flex flex-col items-center gap-5 sm:flex-row">
+        <div className="relative h-44 w-44 shrink-0">
+          <svg viewBox="0 0 100 100" className="h-full w-full -rotate-90">
+            <circle cx="50" cy="50" r={R} fill="none" stroke="rgba(255,255,255,0.06)" strokeWidth="12" />
+            {slices.map((d, i) => {
+              const len = (d.value / total) * C;
+              const el = (
+                <circle
+                  key={d.name}
+                  cx="50"
+                  cy="50"
+                  r={R}
+                  fill="none"
+                  stroke={PALETTE[i % PALETTE.length]}
+                  strokeWidth={active === i ? 16 : 12}
+                  strokeDasharray={`${Math.max(len - 0.8, 0)} ${C}`}
+                  strokeDashoffset={-acc}
+                  opacity={active === null || active === i ? 1 : 0.35}
+                  className="cursor-pointer transition-all duration-150"
+                  onMouseEnter={() => setHover(i)}
+                  onMouseLeave={() => setHover(null)}
+                  onClick={() => setPinned(pinned === i ? null : i)}
+                />
+              );
+              acc += len;
+              return el;
+            })}
+          </svg>
+          <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center px-6 text-center">
+            {cur ? (
+              <>
+                <span className="max-w-full truncate text-xs text-slate-400">{cur.name}</span>
+                <span className="text-base font-bold">{brl(cur.value)}</span>
+                <span className="text-xs text-slate-400">{Math.round((cur.value / total) * 100)}%</span>
+              </>
+            ) : (
+              <>
+                <span className="text-xs text-slate-400">Total</span>
+                <span className="text-base font-bold">{brl(total)}</span>
+              </>
+            )}
+          </div>
+        </div>
+
+        <ul className="w-full flex-1 space-y-1">
+          {slices.map((d, i) => (
+            <li key={d.name}>
+              <button
+                type="button"
+                onMouseEnter={() => setHover(i)}
+                onMouseLeave={() => setHover(null)}
+                onClick={() => setPinned(pinned === i ? null : i)}
+                className={`flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left text-sm transition ${
+                  active === i ? 'bg-white/10' : 'hover:bg-white/5'
+                }`}
+              >
+                <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ background: PALETTE[i % PALETTE.length] }} />
+                <span className="min-w-0 flex-1 truncate">{d.name}</span>
+                <span className="text-xs text-slate-400">{Math.round((d.value / total) * 100)}%</span>
+                <span className="w-24 text-right font-medium">{brl(d.value)}</span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      </div>
+    </section>
+  );
+}
+
 const iso = (d: Date) =>
   `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-01`;
 
@@ -24,6 +129,7 @@ export default function Dashboard() {
   const [income, setIncome] = useState(0);
   const [pct, setPct] = useState<Record<Bucket, number>>({ essential: 50, investment: 20, free: 30 });
   const [real, setReal] = useState<Record<Bucket, number>>({ essential: 0, investment: 0, free: 0 });
+  const [byCat, setByCat] = useState<CatSlice[]>([]);
   const [loading, setLoading] = useState(true);
   const [err, setErr] = useState('');
 
@@ -49,7 +155,7 @@ export default function Dashboard() {
       const end = iso(new Date(month.getFullYear(), month.getMonth() + 1, 1));
       const { data: tx, error } = await supabase
         .from('transactions')
-        .select('amount_cents, categories(bucket)')
+        .select('amount_cents, categories(name, bucket)')
         .eq('type', 'expense')
         .gte('date', start)
         .lt('date', end);
@@ -60,11 +166,31 @@ export default function Dashboard() {
       }
 
       const sum: Record<Bucket, number> = { essential: 0, investment: 0, free: 0 };
+      const cm = new Map<string, CatSlice>();
       (tx ?? []).forEach((t: any) => {
         const c = Array.isArray(t.categories) ? t.categories[0] : t.categories;
-        if (c?.bucket in sum) sum[c.bucket as Bucket] += (Number(t.amount_cents) || 0) / 100;
+        if (!c || c.bucket === 'investment') return;
+        const v = (Number(t.amount_cents) || 0) / 100;
+        if (c.bucket in sum) sum[c.bucket as Bucket] += v;
+        const prev = cm.get(c.name);
+        if (prev) prev.value += v;
+        else cm.set(c.name, { name: c.name, bucket: c.bucket, value: v });
       });
+      const { data: inv, error: invErr } = await supabase
+        .from('investments')
+        .select('amount_cents')
+        .gte('applied_at', start)
+        .lt('applied_at', end);
+      if (invErr) {
+        setErr(invErr.message);
+        setLoading(false);
+        return;
+      }
+      const invTotal = (inv ?? []).reduce((s: number, r: any) => s + (Number(r.amount_cents) || 0), 0) / 100;
+      sum.investment = invTotal;
+      if (invTotal > 0) cm.set('Investimentos', { name: 'Investimentos', bucket: 'investment', value: invTotal });
       setReal(sum);
+      setByCat(Array.from(cm.values()).sort((a, b) => b.value - a.value));
       setLoading(false);
     })();
   }, [month]);
@@ -92,15 +218,20 @@ export default function Dashboard() {
   return (
     <main className="min-h-screen bg-slate-950 text-slate-100">
     <div className="mx-auto max-w-2xl space-y-5 px-4 py-6 sm:px-6">
-      {/* Cabeçalho */}
-      <header className="flex items-center justify-between">
-        <div>
-          <p className="text-xs text-slate-400">Visão geral</p>
-          <h1 className="text-2xl font-bold tracking-tight">Dashboard</h1>
-        </div>
-        <Link href="/lancamentos" className="rounded-xl bg-emerald-500 px-4 py-2.5 text-sm font-semibold text-slate-950 shadow-lg shadow-emerald-500/20 transition hover:bg-emerald-400">
-          + Lançar
+      {/* Navbar (rola com a página; o perfil flutuante fica no BottomNav) */}
+      <nav className="flex items-center justify-between">
+        <Link href="/dashboard" className="flex items-center gap-2">
+          <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-emerald-500 text-lg font-extrabold text-slate-950 shadow-lg shadow-emerald-500/20">
+            $
+          </span>
+          <span className="text-lg font-bold tracking-tight">Finanças</span>
         </Link>
+        <div className="h-11 w-11" aria-hidden />
+      </nav>
+
+      <header>
+        <p className="text-xs text-slate-400">Visão geral</p>
+        <h1 className="text-2xl font-bold tracking-tight">Dashboard</h1>
       </header>
 
       {/* Seletor de mês */}
@@ -170,6 +301,8 @@ export default function Dashboard() {
             </div>
           </section>
 
+          <CategoryChart data={byCat} />
+
           {/* Cards por categoria */}
           {BUCKETS.map(({ key, label, icon, bar }) => {
             const planned = (income * pct[key]) / 100;
@@ -179,7 +312,7 @@ export default function Dashboard() {
             const width = planned > 0 ? Math.min((r / planned) * 100, 100) : 0;
             const st = status(key, planned, r);
             return (
-              <section key={key} className="space-y-3 rounded-2xl border border-white/10 bg-slate-900 p-4">
+              <Link key={key} href={HREF[key]} className="block space-y-3 rounded-2xl border border-white/10 bg-slate-900 p-4 transition hover:border-white/20 active:scale-[0.99]">
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-2">
                     <span className="text-xl">{icon}</span>
@@ -215,7 +348,7 @@ export default function Dashboard() {
                     ? (planned > 0 && r >= planned ? 'Meta do mês cumprida 🎉' : `Faltam ${brl(Math.max(planned - r, 0))} para a meta`)
                     : (over ? `Estourou ${brl(r - planned)}` : `Ainda resta ${brl(Math.max(planned - r, 0))}`)}
                 </div>
-              </section>
+              </Link>
             );
           })}
         </>

@@ -16,7 +16,7 @@ export default function RootLayout({
 }: Readonly<{ children: React.ReactNode }>) {
   return (
     <html lang="pt-BR">
-      <body className={`${geistSans.variable} ${geistMono.variable} bg-slate-950 pb-20 antialiased`}>
+      <body className={`${geistSans.variable} ${geistMono.variable} bg-slate-950! pb-20 antialiased`}>
         {children}
         <BottomNav />
       </body>

@@ -159,19 +159,11 @@ export default function Recorrentes() {
     <main className="min-h-screen bg-slate-950 text-slate-100">
       <div className="mx-auto max-w-2xl space-y-5 px-4 py-6 sm:px-6">
         {/* Cabeçalho */}
-        <header className="flex items-center justify-between">
-          <div>
-            <Link href="/dashboard" className="text-xs text-slate-400 hover:text-slate-200">
-              ← Dashboard
-            </Link>
-            <h1 className="text-2xl font-bold tracking-tight">Recorrentes</h1>
-          </div>
-          <button
-            onClick={() => (open ? reset() : setOpen(true))}
-            className="rounded-xl bg-emerald-500 px-4 py-2.5 text-sm font-semibold text-slate-950 shadow-lg shadow-emerald-500/20 transition hover:bg-emerald-400"
-          >
-            {open ? 'Fechar' : '+ Novo'}
-          </button>
+        <header>
+          <Link href="/dashboard" className="text-xs text-slate-400 hover:text-slate-200">
+            ← Dashboard
+          </Link>
+          <h1 className="text-2xl font-bold tracking-tight">Recorrentes</h1>
         </header>
 
         {/* Aviso */}
@@ -347,17 +339,13 @@ export default function Recorrentes() {
                 <div className="rounded-2xl border border-dashed border-white/15 p-10 text-center">
                   <p className="text-3xl">🔁</p>
                   <p className="mt-2 font-medium">Nenhuma recorrência ainda</p>
-                  <p className="text-sm text-slate-400">Toque em “+ Novo” para cadastrar uma assinatura ou conta fixa.</p>
+                  <p className="text-sm text-slate-400">Suas assinaturas e contas fixas aparecerão aqui.</p>
                 </div>
               )}
             </>
           )}
         </section>
-
-
       </div>
     </main>
   );
 }
-
-

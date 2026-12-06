@@ -44,6 +44,8 @@ export default function Investimentos() {
   const [redeem, setRedeem] = useState('');
   const [notes, setNotes] = useState('');
   const [msg, setMsg] = useState('');
+  const [delTarget, setDelTarget] = useState<Inv | null>(null);
+  const [busy, setBusy] = useState(false);
 
   const load = useCallback(async () => {
     const { data, error } = await supabase
@@ -125,13 +127,30 @@ export default function Investimentos() {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }
 
-  async function remove(id: string) {
-    if (!confirm('Excluir este investimento?')) return;
-    const { error } = await supabase.from('investments').delete().eq('id', id);
+  async function confirmRemove() {
+    if (!delTarget) return;
+    setBusy(true);
+    const { error } = await supabase.from('investments').delete().eq('id', delTarget.id);
+    setBusy(false);
+    setDelTarget(null);
     if (error) return setMsg('Erro: ' + error.message);
     setMsg('Excluído ✅');
     load();
   }
+
+  useEffect(() => {
+    if (!open && !delTarget) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      if (delTarget) {
+        if (!busy) setDelTarget(null);
+      } else {
+        reset();
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  });
 
   const isLocked = (i: Inv) =>
     i.liquidity === 'maturity' && !!i.redeem_at && daysUntil(i.redeem_at) > 0;
@@ -156,19 +175,11 @@ export default function Investimentos() {
     <main className="min-h-screen bg-slate-950 text-slate-100">
       <div className="mx-auto max-w-2xl space-y-5 px-4 py-6 sm:px-6">
         {/* Cabeçalho */}
-        <header className="flex items-center justify-between">
-          <div>
-            <Link href="/dashboard" className="text-xs text-slate-400 hover:text-slate-200">
-              ← Dashboard
-            </Link>
-            <h1 className="text-2xl font-bold tracking-tight">Investimentos</h1>
-          </div>
-          <button
-            onClick={() => (open ? reset() : setOpen(true))}
-            className="rounded-xl bg-emerald-500 px-4 py-2.5 text-sm font-semibold text-slate-950 shadow-lg shadow-emerald-500/20 transition hover:bg-emerald-400"
-          >
-            {open ? 'Fechar' : '+ Novo'}
-          </button>
+        <header>
+          <Link href="/dashboard" className="text-xs text-slate-400 hover:text-slate-200">
+            ← Dashboard
+          </Link>
+          <h1 className="text-2xl font-bold tracking-tight">Investimentos</h1>
         </header>
 
         {/* Aviso */}
@@ -232,15 +243,26 @@ export default function Investimentos() {
           </section>
         )}
 
-        {/* Formulário */}
+        {/* Pop-up de atualização */}
         {open && (
+          <div
+            className="fixed inset-0 z-50 flex items-end justify-center bg-black/60 p-4 backdrop-blur-sm sm:items-center"
+            onClick={reset}
+          >
           <form
             onSubmit={save}
-            className="space-y-4 rounded-2xl border border-white/10 bg-slate-900 p-5"
+            onClick={(e) => e.stopPropagation()}
+            className="max-h-[90vh] w-full max-w-md space-y-4 overflow-y-auto rounded-2xl border border-white/10 bg-slate-900 p-5 shadow-2xl"
           >
-            <h2 className="font-semibold">
+            <h2 className="text-lg font-semibold">
               {editing !== null ? 'Editar investimento' : 'Novo investimento'}
             </h2>
+
+            {isError && (
+              <p className="rounded-xl border border-red-400/30 bg-red-500/10 px-3 py-2 text-sm text-red-300">
+                {msg}
+              </p>
+            )}
 
             <div>
               <span className={label}>Nome</span>
@@ -317,6 +339,7 @@ export default function Investimentos() {
               </button>
             </div>
           </form>
+          </div>
         )}
 
         {/* Lista */}
@@ -362,7 +385,7 @@ export default function Investimentos() {
                       <button onClick={() => edit(i)} className="text-slate-300 hover:text-white">
                         ✏️ Editar
                       </button>
-                      <button onClick={() => remove(i.id)} className="text-red-400 hover:text-red-300">
+                      <button onClick={() => setDelTarget(i)} className="text-red-400 hover:text-red-300">
                         🗑️ Excluir
                       </button>
                     </div>
@@ -376,13 +399,58 @@ export default function Investimentos() {
             <div className="rounded-2xl border border-dashed border-white/15 p-10 text-center">
               <p className="text-3xl">📈</p>
               <p className="mt-2 font-medium">Nenhum investimento ainda</p>
-              <p className="text-sm text-slate-400">Toque em “+ Novo” para cadastrar o primeiro.</p>
+              <p className="text-sm text-slate-400">Use o botão Lançar para cadastrar o primeiro.</p>
             </div>
           )}
         </section>
+
+        {/* Pop-up de exclusão */}
+        {delTarget && (
+          <div
+            className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm"
+            onClick={() => !busy && setDelTarget(null)}
+          >
+            <div
+              role="dialog"
+              aria-modal="true"
+              onClick={(e) => e.stopPropagation()}
+              className="w-full max-w-sm rounded-2xl border border-white/10 bg-slate-900 p-5 shadow-2xl"
+            >
+              <div className="flex h-12 w-12 items-center justify-center rounded-full bg-red-500/15 text-2xl">
+                🗑️
+              </div>
+              <h2 className="mt-3 text-lg font-semibold">Excluir investimento?</h2>
+              <p className="mt-1 text-sm text-slate-400">Esta ação não pode ser desfeita.</p>
+
+              <div className="mt-4 rounded-xl bg-white/5 p-3 text-sm">
+                <p className="truncate font-medium">{delTarget.name}</p>
+                <p className="mt-0.5 text-slate-400">
+                  {brl(delTarget.amount_cents / 100)} · aplicado em {fmt(delTarget.applied_at)}
+                </p>
+              </div>
+
+              <div className="mt-5 flex gap-2">
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => setDelTarget(null)}
+                  className="flex-1 rounded-xl border border-white/10 py-3 text-sm text-slate-300 transition hover:bg-white/5 disabled:opacity-50"
+                >
+                  Cancelar
+                </button>
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={confirmRemove}
+                  className="flex-1 rounded-xl bg-red-500 py-3 text-sm font-semibold text-white transition hover:bg-red-400 disabled:opacity-50"
+                >
+                  {busy ? 'Excluindo...' : 'Excluir'}
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
       </div>
     </main>
   );
 }
-
-
