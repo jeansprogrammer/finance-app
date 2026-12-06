@@ -1,0 +1,403 @@
+﻿'use client';
+import { useCallback, useEffect, useState } from 'react';
+import Link from 'next/link';
+import { supabase } from '@/lib/supabase';
+
+// ===== Ajuste aqui os nomes reais das colunas =====
+const COL = { amount: 'amount_cents', date: 'date', desc: 'description' as string | null, cat: 'category_id' };
+const SEND_USER_ID = true;
+// ==================================================
+
+type Cat = { id: string | number; name: string; bucket: string };
+type Tx = Record<string, any>;
+
+const BUCKET_LABEL: Record<string, string> = {
+  essential: 'Essencial',
+  investment: 'Investimento',
+  free: 'Livre',
+};
+const BUCKET_CLS: Record<string, string> = {
+  essential: 'bg-blue-500/15 text-blue-300',
+  investment: 'bg-emerald-500/15 text-emerald-300',
+  free: 'bg-amber-500/15 text-amber-300',
+};
+const PAY_LABEL: Record<string, string> = {
+  credito: 'Crédito',
+  debito: 'Débito',
+  pix: 'Pix',
+  dinheiro: 'Dinheiro',
+};
+
+const brl = (n: number) =>
+  n.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+const pad = (n: number) => String(n).padStart(2, '0');
+const today = () => {
+  const d = new Date();
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+};
+const monthIso = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-01`;
+
+const input =
+  'w-full rounded-xl border border-white/10 bg-white/5 px-4 py-3 text-sm placeholder:text-slate-500 outline-none transition focus:border-emerald-400/60 focus:ring-2 focus:ring-emerald-400/20';
+const select = input + ' appearance-none';
+const label = 'mb-1 block text-xs font-medium uppercase tracking-wide text-slate-400';
+
+export default function Lancamentos() {
+  const [month, setMonth] = useState(() => {
+    const d = new Date();
+    return new Date(d.getFullYear(), d.getMonth(), 1);
+  });
+  const [cats, setCats] = useState<Cat[]>([]);
+  const [txs, setTxs] = useState<Tx[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [open, setOpen] = useState(false);
+  const [editing, setEditing] = useState<string | number | null>(null);
+  const [desc, setDesc] = useState('');
+  const [amount, setAmount] = useState('');
+  const [date, setDate] = useState('');
+  const [cat, setCat] = useState('');
+  const [pay, setPay] = useState('pix');
+  const [msg, setMsg] = useState('');
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    const { data: c } = await supabase.from('categories').select('id, name, bucket').order('name');
+    setCats((c as Cat[]) ?? []);
+
+    const start = monthIso(month);
+    const end = monthIso(new Date(month.getFullYear(), month.getMonth() + 1, 1));
+    const { data, error } = await supabase
+      .from('transactions')
+      .select('*, categories(name, bucket)')
+      .gte(COL.date, start)
+      .lt(COL.date, end)
+      .order(COL.date, { ascending: false });
+    if (error) setMsg('Erro: ' + error.message);
+    else setTxs(data ?? []);
+    setLoading(false);
+  }, [month]);
+
+  useEffect(() => {
+    load();
+  }, [load]);
+
+  useEffect(() => {
+    setDate(today());
+  }, []);
+
+  useEffect(() => {
+    if (!msg || msg === 'Salvando...') return;
+    const t = setTimeout(() => setMsg(''), 4000);
+    return () => clearTimeout(t);
+  }, [msg]);
+
+  function reset() {
+    setEditing(null);
+    setDesc('');
+    setAmount('');
+    setDate(today());
+    setCat('');
+    setPay('pix');
+    setOpen(false);
+  }
+
+  async function save(e: React.FormEvent) {
+    e.preventDefault();
+    const value = Number(amount.replace(',', '.'));
+    if (!value || value <= 0) return setMsg('Erro: informe um valor válido.');
+    if (!cat) return setMsg('Erro: escolha uma categoria.');
+    setMsg('Salvando...');
+
+    const payload: Record<string, any> = {
+      [COL.amount]: Math.round(value * 100),
+      [COL.date]: date,
+      [COL.cat]: cat,
+      payment_method: pay,
+    };
+    if (COL.desc) payload[COL.desc] = desc;
+
+    if (editing !== null) {
+      const { error } = await supabase.from('transactions').update(payload).eq('id', editing);
+      if (error) return setMsg('Erro: ' + error.message);
+    } else {
+      if (SEND_USER_ID) {
+        const { data: u } = await supabase.auth.getUser();
+        if (!u.user) return setMsg('Erro: faça login.');
+        payload.user_id = u.user.id;
+      }
+      payload.type = 'expense';
+      const { error } = await supabase.from('transactions').insert(payload);
+      if (error) return setMsg('Erro: ' + error.message);
+    }
+    setMsg('Salvo com sucesso ✅');
+    reset();
+    load();
+  }
+
+  function edit(t: Tx) {
+    setEditing(t.id);
+    setDesc(COL.desc ? t[COL.desc] ?? '' : '');
+    setAmount(String((Number(t[COL.amount]) || 0) / 100));
+    setDate(t[COL.date]);
+    setCat(String(t[COL.cat] ?? ''));
+    setPay(t.payment_method ?? 'pix');
+    setOpen(true);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
+
+  async function remove(id: string | number) {
+    if (!confirm('Excluir este lançamento?')) return;
+    const { error } = await supabase.from('transactions').delete().eq('id', id);
+    if (error) return setMsg('Erro: ' + error.message);
+    setMsg('Excluído ✅');
+    load();
+  }
+
+  const shift = (n: number) =>
+    setMonth((m) => new Date(m.getFullYear(), m.getMonth() + n, 1));
+  const monthLabel = month.toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' });
+
+  const expenses = txs
+    .filter((t) => t.type !== 'income')
+    .reduce((s, t) => s + (Number(t[COL.amount]) || 0), 0);
+  const incomes = txs
+    .filter((t) => t.type === 'income')
+    .reduce((s, t) => s + (Number(t[COL.amount]) || 0), 0);
+  const balance = incomes - expenses;
+
+  const isError = msg.startsWith('Erro');
+
+  return (
+    <main className="min-h-screen bg-slate-800 text-slate-100">
+      <div className="mx-auto max-w-2xl space-y-5 px-4 py-6 sm:px-6">
+        {/* Cabeçalho */}
+        <header className="flex items-center justify-between">
+          <div>
+            <Link href="/dashboard" className="text-xs text-slate-400 hover:text-slate-200">
+              ← Dashboard
+            </Link>
+            <h1 className="text-2xl font-bold tracking-tight">Lançamentos</h1>
+          </div>
+          <button
+            onClick={() => (open ? reset() : setOpen(true))}
+            className="rounded-xl bg-emerald-500 px-4 py-2.5 text-sm font-semibold text-slate-950 shadow-lg shadow-emerald-500/20 transition hover:bg-emerald-400"
+          >
+            {open ? 'Fechar' : '+ Novo'}
+          </button>
+        </header>
+
+        {/* Aviso */}
+        {msg && (
+          <div
+            className={`rounded-xl border px-4 py-3 text-sm ${
+              isError
+                ? 'border-red-400/30 bg-red-500/10 text-red-300'
+                : 'border-emerald-400/30 bg-emerald-500/10 text-emerald-300'
+            }`}
+          >
+            {msg}
+          </div>
+        )}
+
+        {/* Formulário */}
+        {open && (
+          <form
+            onSubmit={save}
+            className="space-y-4 rounded-2xl border border-white/10 bg-slate-800 p-5"
+          >
+            <h2 className="font-semibold">
+              {editing !== null ? 'Editar lançamento' : 'Novo lançamento'}
+            </h2>
+
+            {COL.desc && (
+              <div>
+                <span className={label}>Descrição</span>
+                <input placeholder="Ex.: Almoço" value={desc}
+                  onChange={(e) => setDesc(e.target.value)} className={input} />
+              </div>
+            )}
+
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <span className={label}>Valor (R$)</span>
+                <input placeholder="0,00" inputMode="decimal" value={amount}
+                  onChange={(e) => setAmount(e.target.value)} className={input} />
+              </div>
+              <div>
+                <span className={label}>Data</span>
+                <input type="date" value={date}
+                  onChange={(e) => setDate(e.target.value)} className={input} />
+              </div>
+            </div>
+
+            <div>
+              <span className={label}>Categoria</span>
+              <select value={cat} onChange={(e) => setCat(e.target.value)} className={select}>
+                <option value="" className="text-black">Selecione...</option>
+                {cats.map((c) => (
+                  <option key={c.id} value={String(c.id)} className="text-black">
+                    {c.name} ({BUCKET_LABEL[c.bucket] ?? c.bucket})
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div>
+              <span className={label}>Pagamento</span>
+              <div className="grid grid-cols-4 gap-2 rounded-xl bg-white/5 p-1">
+                {Object.entries(PAY_LABEL).map(([k, v]) => (
+                  <button
+                    key={k}
+                    type="button"
+                    onClick={() => setPay(k)}
+                    className={`rounded-lg py-2 text-xs font-medium transition sm:text-sm ${
+                      pay === k ? 'bg-emerald-500 text-slate-950' : 'text-slate-300 hover:bg-white/5'
+                    }`}
+                  >
+                    {v}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="flex gap-2 pt-1">
+              <button type="submit"
+                className="flex-1 rounded-xl bg-emerald-500 py-3 text-sm font-semibold text-slate-950 transition hover:bg-emerald-400">
+                {editing !== null ? 'Atualizar' : 'Adicionar'}
+              </button>
+              <button type="button" onClick={reset}
+                className="rounded-xl border border-white/10 px-5 text-sm text-slate-300 transition hover:bg-white/5">
+                Cancelar
+              </button>
+            </div>
+          </form>
+        )}
+
+        {/* Seletor de mês */}
+        <div className="flex items-center justify-between rounded-full border border-white/10 bg-slate-800 p-1">
+          <button onClick={() => shift(-1)} aria-label="Mês anterior"
+            className="h-9 w-9 rounded-full hover:bg-white/10">◀</button>
+          <span className="font-semibold capitalize">{monthLabel}</span>
+          <button onClick={() => shift(1)} aria-label="Próximo mês"
+            className="h-9 w-9 rounded-full hover:bg-white/10">▶</button>
+        </div>
+
+        {/* Resumo */}
+        <section className="rounded-2xl border border-white/10 bg-gradient-to-br from-slate-800 to-slate-800/40 p-5">
+          <div className="grid grid-cols-3 gap-2 text-center">
+            <div>
+              <div className="text-xs opacity-60">Gastos</div>
+              <div className="font-bold text-red-300">{brl(expenses / 100)}</div>
+            </div>
+            <div>
+              <div className="text-xs opacity-60">Receitas</div>
+              <div className="font-bold text-emerald-300">{brl(incomes / 100)}</div>
+            </div>
+            <div>
+              <div className="text-xs opacity-60">Saldo</div>
+              <div className={`font-bold ${balance < 0 ? 'text-red-400' : 'text-emerald-400'}`}>
+                {brl(balance / 100)}
+              </div>
+            </div>
+          </div>
+          <p className="mt-3 text-center text-xs text-slate-400">
+            {txs.length} lançamento{txs.length === 1 ? '' : 's'} no mês
+          </p>
+        </section>
+
+        {/* Lista */}
+        <section className="space-y-3">
+          {loading ? (
+            [0, 1, 2].map((i) => (
+              <div key={i} className="h-20 animate-pulse rounded-2xl bg-slate-800" />
+            ))
+          ) : (
+            <>
+              {txs.map((t) => {
+                const c = Array.isArray(t.categories) ? t.categories[0] : t.categories;
+                const isIncome = t.type === 'income';
+                const title = (COL.desc && t[COL.desc]) || c?.name || (isIncome ? 'Receita' : 'Sem descrição');
+                return (
+                  <article key={t.id}
+                    className="rounded-2xl border border-white/10 bg-slate-800 p-4 transition hover:border-white/20">
+                    <div className="flex items-start gap-3">
+                      <div
+                        className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full font-bold ${
+                          isIncome ? 'bg-emerald-500/15 text-emerald-300' : 'bg-white/10 text-slate-300'
+                        }`}
+                      >
+                        {isIncome ? '↑' : String(title).charAt(0).toUpperCase()}
+                      </div>
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-start justify-between gap-2">
+                          <h3 className="truncate font-semibold">{title}</h3>
+                          <span className={`shrink-0 font-bold ${isIncome ? 'text-emerald-300' : ''}`}>
+                            {isIncome ? '+' : ''}{brl((Number(t[COL.amount]) || 0) / 100)}
+                          </span>
+                        </div>
+
+                        <div className="mt-1.5 flex flex-wrap items-center gap-2 text-xs">
+                          <span className="text-slate-400">
+                            {new Date(t[COL.date] + 'T00:00:00').toLocaleDateString('pt-BR')}
+                          </span>
+                          {isIncome ? (
+                            <span className="rounded-full bg-emerald-500/15 px-2.5 py-1 font-medium text-emerald-300">
+                              Receita
+                            </span>
+                          ) : (
+                            c && (
+                              <span className={`rounded-full px-2.5 py-1 font-medium ${BUCKET_CLS[c.bucket] ?? 'bg-white/10 text-slate-300'}`}>
+                                {c.name} · {BUCKET_LABEL[c.bucket] ?? c.bucket}
+                              </span>
+                            )
+                          )}
+                          {t.payment_method && (
+                            <span className="text-slate-500">· {PAY_LABEL[t.payment_method] ?? t.payment_method}</span>
+                          )}
+                        </div>
+
+                        <div className="mt-3 flex gap-4 text-xs">
+                          <button onClick={() => edit(t)} className="text-slate-300 hover:text-white">
+                            ✏️ Editar
+                          </button>
+                          <button onClick={() => remove(t.id)} className="text-red-400 hover:text-red-300">
+                            🗑️ Excluir
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  </article>
+                );
+              })}
+
+              {txs.length === 0 && (
+                <div className="rounded-2xl border border-dashed border-white/15 p-10 text-center">
+                  <p className="text-3xl">🧾</p>
+                  <p className="mt-2 font-medium">Nenhum lançamento neste mês</p>
+                  <p className="text-sm text-slate-400">Toque em “+ Novo” para registrar um gasto.</p>
+                </div>
+              )}
+            </>
+          )}
+        </section>
+
+        {/* Links rápidos */}
+        <nav className="grid grid-cols-3 gap-2 text-center text-sm">
+          {[
+            { href: '/dashboard', label: 'Dashboard', icon: '📊' },
+            { href: '/recorrentes', label: 'Recorrentes', icon: '🔁' },
+            { href: '/investimentos', label: 'Investimentos', icon: '💰' },
+          ].map((l) => (
+            <Link key={l.href} href={l.href}
+              className="rounded-xl border border-white/10 bg-slate-800 p-3 transition hover:border-white/20">
+              <div className="text-xl">{l.icon}</div>
+              {l.label}
+            </Link>
+          ))}
+        </nav>
+      </div>
+    </main>
+  );
+}
+
+
