@@ -121,7 +121,7 @@ export default function Dashboard() {
       {!err && income === 0 && !loading && (
         <div className="flex items-center justify-between gap-3 rounded-xl border border-amber-500/40 bg-amber-500/10 p-3 text-sm text-amber-200">
           <span>Defina sua renda para ver o planejamento.</span>
-          <Link href="/metas" className="shrink-0 rounded-full bg-amber-500 px-3 py-1 font-semibold text-black">
+          <Link href="/perfil" className="shrink-0 rounded-full bg-amber-500 px-3 py-1 font-semibold text-black">
             Ir para Metas
           </Link>
         </div>
@@ -221,21 +221,7 @@ export default function Dashboard() {
         </>
       )}
 
-      {/* Links rápidos */}
-      <nav className="grid grid-cols-2 gap-2 text-center text-sm sm:grid-cols-4">
-        {[
-          { href: '/lancamentos', label: 'Lançamentos', icon: '🧾' },
-          { href: '/recorrentes', label: 'Recorrentes', icon: '🔁' },
-          { href: '/investimentos', label: 'Investimentos', icon: '💰' },
-          { href: '/metas', label: 'Metas', icon: '🎯' },
-        ].map((l) => (
-          <Link key={l.href} href={l.href}
-            className="rounded-xl border border-white/10 bg-slate-900 p-3 transition hover:border-white/20">
-            <div className="text-xl">{l.icon}</div>
-            {l.label}
-          </Link>
-        ))}
-      </nav>
+
     </div>
     </main>
   );
