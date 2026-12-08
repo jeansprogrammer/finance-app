@@ -68,6 +68,8 @@ export default function Recorrentes() {
   const sentinelRef = useRef<HTMLDivElement | null>(null);
   const [editRec, setEditRec] = useState<Rec | null>(null);
   const [editDay, setEditDay] = useState('1');
+  const [delRec, setDelRec] = useState<Rec | null>(null);
+  const [deleting, setDeleting] = useState(false);
 
   const start = monthStart();
   const monthLabel = new Date().toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' });
@@ -143,6 +145,18 @@ export default function Recorrentes() {
     load();
   }
 
+  async function removeRec() {
+    if (!delRec) return;
+    setDeleting(true);
+    const { error } = await supabase
+      .from('recurring_transactions').delete().eq('id', delRec.id);
+    setDeleting(false);
+    if (error) return setMsg('Erro: ' + error.message);
+    setDelRec(null);
+    setMsg('Recorrência removida ✅');
+    load();
+  }
+
   function openEdit(r: Rec) {
     setEditRec(r);
     setEditDay(String(r.day_of_month));
@@ -214,16 +228,17 @@ export default function Recorrentes() {
 
   // Fecha os pop-ups com Esc
   useEffect(() => {
-    if (!filterOpen && !editRec) return;
+    if (!filterOpen && !editRec && !delRec) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         setFilterOpen(false);
         setEditRec(null);
+        setDelRec(null);
       }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [filterOpen, editRec]);
+  }, [filterOpen, editRec, delRec]);
 
   async function generate() {
     if (pending.length === 0) return setMsg('Nada pendente neste mês.');
@@ -476,6 +491,51 @@ export default function Recorrentes() {
           </div>
         )}
 
+        {/* Pop-up de remoção */}
+        {delRec && (
+          <div
+            className="fixed inset-0 z-[80] flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm"
+            onClick={() => setDelRec(null)}
+          >
+            <div
+              role="dialog"
+              aria-modal="true"
+              onClick={(e) => e.stopPropagation()}
+              className="w-full max-w-sm space-y-4 rounded-2xl border border-white/10 bg-slate-900 p-5 shadow-2xl"
+            >
+              <div className="flex items-center gap-3">
+                <span className="flex h-10 w-10 items-center justify-center rounded-full bg-red-500/15 text-lg">🗑️</span>
+                <div className="min-w-0">
+                  <h2 className="font-semibold">Remover recorrência?</h2>
+                  <p className="truncate text-xs text-slate-400">
+                    {delRec.description} · {brl(delRec.amount_cents / 100)}
+                  </p>
+                </div>
+              </div>
+              <p className="text-sm text-slate-300">
+                Ela não será mais gerada nos próximos meses. Os lançamentos já criados continuam.
+              </p>
+              <div className="flex gap-2">
+                <button
+                  type="button"
+                  onClick={removeRec}
+                  disabled={deleting}
+                  className="flex-1 rounded-xl bg-red-500 py-3 text-sm font-semibold text-white transition hover:bg-red-400 disabled:opacity-50"
+                >
+                  {deleting ? 'Removendo...' : 'Remover'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setDelRec(null)}
+                  className="rounded-xl border border-white/10 px-5 text-sm text-slate-300 transition hover:bg-white/5"
+                >
+                  Cancelar
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+
         {/* Pop-up de filtros */}
         {filterOpen && (
           <div
@@ -641,9 +701,14 @@ export default function Recorrentes() {
                         </div>
 
                         <div className="mt-3 flex items-center justify-between gap-3 text-xs">
-                              <button onClick={() => openEdit(r)} className="text-slate-300 hover:text-white">
-                                ✏️ Editar
-                              </button>
+                              <div className="flex items-center gap-4">
+                                <button onClick={() => openEdit(r)} className="text-slate-300 hover:text-white">
+                                  ✏️ Editar
+                                </button>
+                                <button onClick={() => setDelRec(r)} className="text-red-300 hover:text-red-200">
+                                  🗑️ Remover
+                                </button>
+                              </div>
                               <div className="flex items-center gap-2 text-slate-300">
                                 <span>{r.active ? 'Recorrente' : 'Não recorrente'}</span>
                                 <button
