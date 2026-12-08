@@ -11,10 +11,11 @@ const BANK = { table: 'banks', nameCol: 'name', fk: 'bank_id' };
 const CARD = { table: 'cards', fk: 'card_id', bankFk: 'bank_id', nameCol: 'name', last4Col: 'last4' };
 // ==================================================
 
-type Cat = { id: string | number; name: string; bucket: string };
+type Cat = { id: string | number; name: string; bucket: string; kind?: string };
 type Tx = Record<string, any>;
 type Row = Record<string, any>;
 const PAY_EXTRA: Record<string, string> = { conta_salario: 'Conta salário' };
+const PAY_INCOME: Record<string, string> = { conta_salario: 'Conta salário', pix: 'Pix', dinheiro: 'Dinheiro' };
 
 const BUCKET_LABEL: Record<string, string> = {
   essential: 'Essencial',
@@ -119,7 +120,7 @@ export default function Lancamentos() {
 
   const load = useCallback(async () => {
     setLoading(true);
-    const { data: c } = await supabase.from('categories').select('id, name, bucket').order('name');
+    const { data: c } = await supabase.from('categories').select('id, name, bucket, kind').order('name');
     setCats((c as Cat[]) ?? []);
     const { data: b } = await supabase.from(BANK.table).select('*').order(BANK.nameCol);
     setBanks(b ?? []);
@@ -204,7 +205,7 @@ export default function Lancamentos() {
     if (!value || value <= 0) return setMsg('Erro: informe um valor válido.');
     if (!cat) return setMsg('Erro: escolha uma categoria.');
     if (!bank) return setMsg('Erro: escolha um banco.');
-    if (pay === 'credito' && !card) return setMsg('Erro: escolha o cartão.');
+    if (!isIncome && pay === 'credito' && bankCards.length > 0 && !card) return setMsg('Erro: escolha o cartão.');
     setMsg('Salvando...');
 
     const payload: Record<string, any> = {
@@ -213,7 +214,7 @@ export default function Lancamentos() {
       [COL.cat]: cat,
       payment_method: pay,
       [BANK.fk]: bank,
-      [CARD.fk]: pay === 'credito' ? card : null,
+      [CARD.fk]: !isIncome && pay === 'credito' ? card || null : null,
     };
     if (COL.desc) payload[COL.desc] = desc;
 
@@ -228,6 +229,7 @@ export default function Lancamentos() {
         const { data: dup } = await supabase
           .from('recurring_transactions')
           .select('id')
+          .eq('type', editType)
           .eq('description', rdesc)
           .eq('amount_cents', cents)
           .eq('day_of_month', dayOfMonth)
@@ -269,7 +271,7 @@ export default function Lancamentos() {
     setAmount(String((Number(t[COL.amount]) || 0) / 100));
     setDate(t[COL.date]);
     setCat(String(t[COL.cat] ?? ''));
-    setPay(t.payment_method ?? 'pix');
+    setPay(t.payment_method ?? (t.type === 'income' ? 'conta_salario' : 'pix'));
     setBank(String(t[BANK.fk] ?? ''));
     setCard(String(t[CARD.fk] ?? ''));
     setEditType(t.type ?? 'expense');
@@ -364,6 +366,11 @@ export default function Lancamentos() {
   }, [filterOpen]);
 
   const isError = msg.startsWith('Erro');
+  const isIncome = editType === 'income';
+  const formCats = cats.filter((c) =>
+    isIncome ? c.kind === 'income' : c.kind !== 'income' && c.bucket !== 'investment'
+  );
+  const payOptions = isIncome ? PAY_INCOME : PAY_LABEL;
   const bankCards = cards.filter((c) => String(c[CARD.bankFk]) === bank);
   const bankName = (id: unknown) => banks.find((b) => String(b.id) === String(id))?.[BANK.nameCol];
   const cardLabel = (id: unknown) => {
@@ -422,11 +429,20 @@ export default function Lancamentos() {
           <form
             onSubmit={save}
             onClick={(e) => e.stopPropagation()}
-            className="max-h-[90vh] w-full max-w-md space-y-4 overflow-y-auto rounded-2xl border border-white/10 bg-slate-900 p-5 shadow-2xl"
+            className="max-h-[90vh] w-full max-w-md space-y-4 overflow-y-auto overflow-x-hidden rounded-2xl border border-white/10 bg-slate-900 p-5 shadow-2xl"
           >
-            <h2 className="font-semibold">
-              {editing !== null ? 'Editar lançamento' : 'Novo lançamento'}
-            </h2>
+            <div className="flex items-center gap-3">
+              <span
+                className={`flex h-10 w-10 items-center justify-center rounded-full text-lg ${
+                  isIncome ? 'bg-emerald-500/15 text-emerald-300' : 'bg-red-500/15 text-red-300'
+                }`}
+              >
+                {isIncome ? '💵' : '💸'}
+              </span>
+              <h2 className="text-lg font-bold">
+                {editing !== null ? (isIncome ? 'Editar receita' : 'Editar despesa') : 'Novo lançamento'}
+              </h2>
+            </div>
 
             {isError && (
               <div className="rounded-xl border border-red-400/30 bg-red-500/10 px-4 py-3 text-sm text-red-300">
@@ -437,7 +453,7 @@ export default function Lancamentos() {
             {COL.desc && (
               <div>
                 <span className={label}>Descrição</span>
-                <input placeholder="Ex.: Almoço" value={desc}
+                <input placeholder={isIncome ? 'Ex.: Salário' : 'Ex.: Mercado'} value={desc}
                   onChange={(e) => setDesc(e.target.value)} className={input} />
               </div>
             )}
@@ -451,7 +467,8 @@ export default function Lancamentos() {
               <div>
                 <span className={label}>Data</span>
                 <input type="date" value={date}
-                  onChange={(e) => setDate(e.target.value)} className={input} />
+                  onChange={(e) => setDate(e.target.value)}
+                  className={input + ' min-h-[50px] [&::-webkit-date-and-time-value]:text-left'} />
               </div>
             </div>
 
@@ -459,9 +476,9 @@ export default function Lancamentos() {
               <span className={label}>Categoria</span>
               <select value={cat} onChange={(e) => setCat(e.target.value)} className={select}>
                 <option value="" className="text-black">Selecione...</option>
-                {cats.map((c) => (
+                {formCats.map((c) => (
                   <option key={c.id} value={String(c.id)} className="text-black">
-                    {c.name} ({BUCKET_LABEL[c.bucket] ?? c.bucket})
+                    {c.name}
                   </option>
                 ))}
               </select>
@@ -495,8 +512,8 @@ export default function Lancamentos() {
 
             <div>
               <span className={label}>Pagamento</span>
-              <div className="grid grid-cols-4 gap-2 rounded-xl bg-white/5 p-1">
-                {Object.entries(PAY_LABEL).map(([k, v]) => (
+              <div className={`grid ${isIncome ? 'grid-cols-3' : 'grid-cols-4'} gap-2 rounded-xl bg-white/5 p-1`}>
+                {Object.entries(payOptions).map(([k, v]) => (
                   <button
                     key={k}
                     type="button"
@@ -514,7 +531,7 @@ export default function Lancamentos() {
               </div>
             </div>
 
-            {pay === 'credito' && (
+            {!isIncome && pay === 'credito' && (
               <div>
                 <span className={label}>Cartão</span>
                 <select
@@ -541,9 +558,9 @@ export default function Lancamentos() {
             {editing !== null && (
               <div className="flex items-center justify-between gap-3 rounded-xl bg-white/5 p-3">
                 <div>
-                  <span className="text-sm font-medium">Tornar recorrente</span>
+                  <span className="text-sm font-medium">{isIncome ? 'Receita recorrente' : 'Despesa recorrente'}</span>
                   <p className="text-xs text-slate-400">
-                    {editType === 'income' ? 'Receita' : 'Despesa'} todo dia {Number(date.slice(8, 10)) || '—'} do mês
+                    Será lançada todo dia {Number(date.slice(8, 10)) || '—'} de cada mês. Gerencie em Recorrentes.
                   </p>
                 </div>
                 <button
