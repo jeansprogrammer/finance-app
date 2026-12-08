@@ -1,6 +1,7 @@
 'use client';
 import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { supabase } from '@/lib/supabase';
 
 type Bank = { id: string; name: string; purpose: string | null; pix_key: string | null };
@@ -28,6 +29,8 @@ export default function BancosPage() {
   const [copied, setCopied] = useState('');
   const [msg, setMsg] = useState('');
   const [saving, setSaving] = useState(false);
+  const [returnTo, setReturnTo] = useState('');
+  const router = useRouter();
 
   const load = useCallback(async () => {
     const n = new Date();
@@ -91,6 +94,15 @@ export default function BancosPage() {
     );
   }
 
+  useEffect(() => {
+    const r = new URLSearchParams(window.location.search).get('returnTo');
+    if (r && r.startsWith('/') && !r.startsWith('//')) {
+      setReturnTo(r);
+      openEdit();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   const setCard = (i: number, patch: Partial<Draft>) =>
     setForm((f) => f && { ...f, cards: f.cards.map((c, k) => (k === i ? { ...c, ...patch } : c)) });
 
@@ -148,6 +160,11 @@ export default function BancosPage() {
       }
     }
     setSaving(false);
+    if (returnTo && !form.id && bankId) {
+      const sep = returnTo.includes('?') ? '&' : '?';
+      router.push(`${returnTo}${sep}newBank=${bankId}`);
+      return;
+    }
     setForm(null);
     load();
   }
@@ -172,7 +189,9 @@ export default function BancosPage() {
     <main className="mx-auto max-w-2xl space-y-4 px-4 pb-8 pt-6 text-slate-100">
       <div className="flex items-center justify-between">
         <div>
-          <Link href="/perfil" className="text-xs text-slate-400 hover:text-slate-200">← Perfil</Link>
+          <Link href={returnTo || '/perfil'} className="text-xs text-slate-400 hover:text-slate-200">
+            {returnTo ? '← Voltar' : '← Perfil'}
+          </Link>
           <h1 className="text-2xl font-bold">Bancos</h1>
         </div>
         <button

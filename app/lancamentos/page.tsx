@@ -1,6 +1,7 @@
 'use client';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { supabase } from '@/lib/supabase';
 
 // ===== Ajuste aqui os nomes reais das colunas =====
@@ -42,7 +43,7 @@ const today = () => {
 const monthIso = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-01`;
 
 const input =
-  'w-full rounded-xl border border-white/10 bg-white/5 px-4 py-3 text-sm placeholder:text-slate-500 outline-none transition focus:border-emerald-400/60 focus:ring-2 focus:ring-emerald-400/20';
+  'w-full rounded-xl border border-white/10 bg-white/5 min-h-[46px] min-w-0 max-w-full appearance-none px-4 py-3 text-base sm:text-sm placeholder:text-slate-500 outline-none transition focus:border-emerald-400/60 focus:ring-2 focus:ring-emerald-400/20';
 const select = input + ' appearance-none';
 const label = 'mb-1 block text-xs font-medium uppercase tracking-wide text-slate-400';
 
@@ -63,13 +64,37 @@ export default function Lancamentos() {
   const [pay, setPay] = useState('pix');
   const [bank, setBank] = useState('');
   const [card, setCard] = useState('');
+  const [editType, setEditType] = useState('expense');
+  const [recurring, setRecurring] = useState(false);
   const [banks, setBanks] = useState<Row[]>([]);
   const [cards, setCards] = useState<Row[]>([]);
   const [msg, setMsg] = useState('');
   const [bucketFilter, setBucketFilter] = useState<'all' | 'essential' | 'free'>('all');
   const [catFilter, setCatFilter] = useState('all');
+  const [typeFilter, setTypeFilter] = useState<'all' | 'expense' | 'income'>('all');
+  const [sortBy, setSortBy] = useState<'date' | 'amount'>('date');
+  const [sortDir, setSortDir] = useState<'desc' | 'asc'>('desc');
+  const [filterOpen, setFilterOpen] = useState(false);
+  const PAGE_SIZE = 10;
+  const [visible, setVisible] = useState(PAGE_SIZE);
+  const sentinelRef = useRef<HTMLDivElement | null>(null);
   const [toDelete, setToDelete] = useState<Tx | null>(null);
   const [deleting, setDeleting] = useState(false);
+  const router = useRouter();
+  const DRAFT_KEY = 'draft:lancamento';
+  const pendingBanks = useRef<string[] | null>(null);
+
+  function goAddBank() {
+    sessionStorage.setItem(
+      DRAFT_KEY,
+      JSON.stringify({
+        editing, desc, amount, date, cat, pay, bank, card, editType, recurring,
+        month: month.getTime(),
+        banksBefore: banks.map((b) => String(b.id)),
+      })
+    );
+    router.push('/perfil/bancos?returnTo=' + encodeURIComponent('/lancamentos'));
+  }
 
   // Fecha o pop-up de exclusão com Esc
   useEffect(() => {
@@ -120,7 +145,38 @@ export default function Lancamentos() {
 
   useEffect(() => {
     setDate(today());
+    const raw = sessionStorage.getItem(DRAFT_KEY);
+    if (!raw) return;
+    sessionStorage.removeItem(DRAFT_KEY);
+    try {
+      const d = JSON.parse(raw);
+      setEditing(d.editing ?? null);
+      setDesc(d.desc ?? '');
+      setAmount(d.amount ?? '');
+      setDate(d.date || today());
+      setCat(d.cat ?? '');
+      setPay(d.pay ?? 'pix');
+      setBank(d.bank ?? '');
+      setCard(d.card ?? '');
+      setEditType(d.editType ?? 'expense');
+      setRecurring(!!d.recurring);
+      if (d.month) setMonth(new Date(d.month));
+      pendingBanks.current = d.banksBefore ?? [];
+      setOpen(true);
+    } catch {}
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  // Seleciona automaticamente o banco recém-cadastrado ao voltar
+  useEffect(() => {
+    if (!pendingBanks.current || banks.length === 0) return;
+    const novo = banks.find((b) => !pendingBanks.current!.includes(String(b.id)));
+    if (novo) {
+      setBank(String(novo.id));
+      setCard('');
+    }
+    pendingBanks.current = null;
+  }, [banks]);
 
   useEffect(() => {
     if (!msg || msg === 'Salvando...') return;
@@ -137,6 +193,8 @@ export default function Lancamentos() {
     setPay('pix');
     setBank('');
     setCard('');
+    setEditType('expense');
+    setRecurring(false);
     setOpen(false);
   }
 
@@ -162,6 +220,34 @@ export default function Lancamentos() {
     if (editing !== null) {
       const { error } = await supabase.from('transactions').update(payload).eq('id', editing);
       if (error) return setMsg('Erro: ' + error.message);
+
+      if (recurring) {
+        const cents = Math.round(value * 100);
+        const dayOfMonth = Number(date.slice(8, 10));
+        const rdesc = desc.trim() || cats.find((c) => String(c.id) === cat)?.name || 'Recorrente';
+        const { data: dup } = await supabase
+          .from('recurring_transactions')
+          .select('id')
+          .eq('description', rdesc)
+          .eq('amount_cents', cents)
+          .eq('day_of_month', dayOfMonth)
+          .limit(1);
+        if (!dup?.length) {
+          const { data: u } = await supabase.auth.getUser();
+          if (!u.user) return setMsg('Erro: faça login.');
+          const { error: er } = await supabase.from('recurring_transactions').insert({
+            user_id: u.user.id,
+            type: editType,
+            description: rdesc,
+            amount_cents: cents,
+            category_id: cat,
+            payment_method: pay,
+            day_of_month: dayOfMonth,
+            last_generated_month: `${date.slice(0, 7)}-01`,
+          });
+          if (er) return setMsg('Erro: lançamento salvo, mas falhou a recorrência: ' + er.message);
+        }
+      }
     } else {
       if (SEND_USER_ID) {
         const { data: u } = await supabase.auth.getUser();
@@ -186,6 +272,8 @@ export default function Lancamentos() {
     setPay(t.payment_method ?? 'pix');
     setBank(String(t[BANK.fk] ?? ''));
     setCard(String(t[CARD.fk] ?? ''));
+    setEditType(t.type ?? 'expense');
+    setRecurring(false);
     setOpen(true);
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }
@@ -214,13 +302,66 @@ export default function Lancamentos() {
   const balance = incomes - expenses;
 
   const catOptions = cats.filter((c) => bucketFilter === 'all' || c.bucket === bucketFilter);
-  const filtered = txs.filter((t) => {
-    const c = Array.isArray(t.categories) ? t.categories[0] : t.categories;
-    if (bucketFilter !== 'all' && c?.bucket !== bucketFilter) return false;
-    if (catFilter !== 'all' && String(t[COL.cat]) !== catFilter) return false;
-    return true;
-  });
-  const filtering = bucketFilter !== 'all' || catFilter !== 'all';
+  const filteredAll = txs
+    .filter((t) => {
+      const c = Array.isArray(t.categories) ? t.categories[0] : t.categories;
+      if (typeFilter === 'income' && t.type !== 'income') return false;
+      if (typeFilter === 'expense' && t.type === 'income') return false;
+      if (bucketFilter !== 'all' && c?.bucket !== bucketFilter) return false;
+      if (catFilter !== 'all' && String(t[COL.cat]) !== catFilter) return false;
+      return true;
+    })
+    .sort((a, b) => {
+      const dir = sortDir === 'asc' ? 1 : -1;
+      if (sortBy === 'amount') {
+        return ((Number(a[COL.amount]) || 0) - (Number(b[COL.amount]) || 0)) * dir;
+      }
+      return String(a[COL.date]).localeCompare(String(b[COL.date])) * dir;
+    });
+  const filtered = filteredAll.slice(0, visible);
+  const activeCount =
+    (bucketFilter !== 'all' ? 1 : 0) +
+    (catFilter !== 'all' ? 1 : 0) +
+    (typeFilter !== 'all' ? 1 : 0) +
+    (sortBy !== 'date' || sortDir !== 'desc' ? 1 : 0);
+  const filtering = bucketFilter !== 'all' || catFilter !== 'all' || typeFilter !== 'all';
+
+  function clearFilters() {
+    setBucketFilter('all');
+    setCatFilter('all');
+    setTypeFilter('all');
+    setSortBy('date');
+    setSortDir('desc');
+  }
+
+  // Volta para os 10 primeiros ao mudar mês, filtros ou ordenação
+  useEffect(() => {
+    setVisible(PAGE_SIZE);
+  }, [month, bucketFilter, catFilter, typeFilter, sortBy, sortDir]);
+
+  // Carrega mais 10 ao chegar no fim da lista
+  useEffect(() => {
+    const el = sentinelRef.current;
+    if (!el || loading || visible >= filteredAll.length) return;
+    const obs = new IntersectionObserver(
+      (entries) => {
+        if (entries[0].isIntersecting) setVisible((v) => v + PAGE_SIZE);
+      },
+      { rootMargin: '200px' }
+    );
+    obs.observe(el);
+    return () => obs.disconnect();
+  }, [visible, filteredAll.length, loading]);
+
+  // Fecha o filtro com Esc
+  useEffect(() => {
+    if (!filterOpen) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setFilterOpen(false);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [filterOpen]);
 
   const isError = msg.startsWith('Erro');
   const bankCards = cards.filter((c) => String(c[CARD.bankFk]) === bank);
@@ -241,6 +382,21 @@ export default function Lancamentos() {
             </Link>
             <h1 className="text-2xl font-bold tracking-tight">Lançamentos</h1>
           </div>
+          <button
+            type="button"
+            onClick={() => setFilterOpen(true)}
+            aria-label="Filtros"
+            className="relative flex h-11 w-11 items-center justify-center rounded-full border border-white/10 bg-slate-900 text-slate-200 transition hover:bg-white/10"
+          >
+            <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M3 5h18l-7 8v6l-4 2v-8L3 5z" />
+            </svg>
+            {activeCount > 0 && (
+              <span className="absolute -right-1 -top-1 flex h-5 min-w-5 items-center justify-center rounded-full bg-emerald-500 px-1 text-[11px] font-bold text-slate-950">
+                {activeCount}
+              </span>
+            )}
+          </button>
 
         </header>
 
@@ -286,7 +442,7 @@ export default function Lancamentos() {
               </div>
             )}
 
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-2 gap-3 [&>*]:min-w-0">
               <div>
                 <span className={label}>Valor (R$)</span>
                 <input placeholder="0,00" inputMode="decimal" value={amount}
@@ -316,6 +472,7 @@ export default function Lancamentos() {
               <select
                 value={bank}
                 onChange={(e) => {
+                  if (e.target.value === '__new__') return goAddBank();
                   setBank(e.target.value);
                   setCard('');
                 }}
@@ -327,11 +484,12 @@ export default function Lancamentos() {
                     {b[BANK.nameCol]}
                   </option>
                 ))}
+                <option value="__new__" className="text-black">＋ Adicionar banco</option>
               </select>
               {banks.length === 0 && (
-                <Link href="/perfil/bancos" className="mt-1 block text-xs text-emerald-300 hover:underline">
+                <button type="button" onClick={goAddBank} className="mt-1 block text-xs text-emerald-300 hover:underline">
                   Nenhum banco cadastrado — cadastrar agora
-                </Link>
+                </button>
               )}
             </div>
 
@@ -377,6 +535,29 @@ export default function Lancamentos() {
                 {bank && bankCards.length === 0 && (
                   <p className="mt-1 text-xs text-amber-300">Este banco não tem cartões cadastrados.</p>
                 )}
+              </div>
+            )}
+
+            {editing !== null && (
+              <div className="flex items-center justify-between gap-3 rounded-xl bg-white/5 p-3">
+                <div>
+                  <span className="text-sm font-medium">Tornar recorrente</span>
+                  <p className="text-xs text-slate-400">
+                    {editType === 'income' ? 'Receita' : 'Despesa'} todo dia {Number(date.slice(8, 10)) || '—'} do mês
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={recurring}
+                  aria-label="Tornar recorrente"
+                  onClick={() => setRecurring((v) => !v)}
+                  className={`relative h-6 w-11 shrink-0 rounded-full transition ${recurring ? 'bg-emerald-500' : 'bg-white/15'}`}
+                >
+                  <span
+                    className={`absolute top-0.5 h-5 w-5 rounded-full bg-white transition-all ${recurring ? 'left-[22px]' : 'left-0.5'}`}
+                  />
+                </button>
               </div>
             )}
 
@@ -462,41 +643,126 @@ export default function Lancamentos() {
         </div>
 
         {/* Filtros */}
-        <section className="space-y-3">
-          <div className="grid grid-cols-3 gap-2 rounded-xl bg-white/5 p-1">
-            {([['all', 'Todos'], ['essential', 'Essencial'], ['free', 'Livre']] as const).map(([k, v]) => (
-              <button
-                key={k}
-                type="button"
-                onClick={() => {
-                  setBucketFilter(k);
-                  setCatFilter('all');
-                }}
-                className={`rounded-lg py-2 text-sm font-medium transition ${
-                  bucketFilter === k ? 'bg-emerald-500 text-slate-950' : 'text-slate-300 hover:bg-white/5'
-                }`}
-              >
-                {v}
-              </button>
-            ))}
-          </div>
-          <select
-            value={catFilter}
-            onChange={(e) => setCatFilter(e.target.value)}
-            aria-label="Filtrar por categoria"
-            className={select}
+        {filtering && (
+          <p className="text-center text-xs text-slate-400">
+            {filteredAll.length} de {txs.length} lançamento{txs.length === 1 ? '' : 's'} com os filtros aplicados
+          </p>
+        )}
+
+        {filterOpen && (
+          <div
+            className="fixed inset-0 z-[60] flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm"
+            onClick={() => setFilterOpen(false)}
           >
-            <option value="all" className="text-black">Todas as categorias</option>
-            {catOptions.map((c) => (
-              <option key={c.id} value={String(c.id)} className="text-black">{c.name}</option>
-            ))}
-          </select>
-          {filtering && (
-            <p className="text-center text-xs text-slate-400">
-              Mostrando {filtered.length} de {txs.length} lançamento{txs.length === 1 ? '' : 's'}
-            </p>
-          )}
-        </section>
+            <div
+              role="dialog"
+              aria-modal="true"
+              onClick={(e) => e.stopPropagation()}
+              className="max-h-[90vh] w-full max-w-md space-y-4 overflow-y-auto rounded-2xl border border-white/10 bg-slate-900 p-5 shadow-2xl"
+            >
+              <div className="flex items-center justify-between">
+                <h2 className="font-semibold">Filtros</h2>
+                <button type="button" onClick={clearFilters} className="text-xs text-emerald-300 hover:underline">
+                  Limpar
+                </button>
+              </div>
+
+              <div>
+                <span className={label}>Tipo de gasto</span>
+                <div className="grid grid-cols-3 gap-2 rounded-xl bg-white/5 p-1">
+                  {([['all', 'Todos'], ['essential', 'Essencial'], ['free', 'Livre']] as const).map(([k, v]) => (
+                    <button
+                      key={k}
+                      type="button"
+                      onClick={() => {
+                        setBucketFilter(k);
+                        setCatFilter('all');
+                      }}
+                      className={`rounded-lg py-2 text-sm font-medium transition ${
+                        bucketFilter === k ? 'bg-emerald-500 text-slate-950' : 'text-slate-300 hover:bg-white/5'
+                      }`}
+                    >
+                      {v}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div>
+                <span className={label}>Categoria</span>
+                <select
+                  value={catFilter}
+                  onChange={(e) => setCatFilter(e.target.value)}
+                  aria-label="Filtrar por categoria"
+                  className={select}
+                >
+                  <option value="all" className="text-black">Todas as categorias</option>
+                  {catOptions.map((c) => (
+                    <option key={c.id} value={String(c.id)} className="text-black">{c.name}</option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <span className={label}>Movimentação</span>
+                <div className="grid grid-cols-3 gap-2 rounded-xl bg-white/5 p-1">
+                  {([['all', 'Todas'], ['expense', 'Despesa'], ['income', 'Receita']] as const).map(([k, v]) => (
+                    <button
+                      key={k}
+                      type="button"
+                      onClick={() => setTypeFilter(k)}
+                      className={`rounded-lg py-2 text-sm font-medium transition ${
+                        typeFilter === k ? 'bg-emerald-500 text-slate-950' : 'text-slate-300 hover:bg-white/5'
+                      }`}
+                    >
+                      {v}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div>
+                <span className={label}>Classificar por</span>
+                <div className="grid grid-cols-2 gap-2 rounded-xl bg-white/5 p-1">
+                  {([['date', 'Data'], ['amount', 'Valor']] as const).map(([k, v]) => (
+                    <button
+                      key={k}
+                      type="button"
+                      onClick={() => setSortBy(k)}
+                      className={`rounded-lg py-2 text-sm font-medium transition ${
+                        sortBy === k ? 'bg-emerald-500 text-slate-950' : 'text-slate-300 hover:bg-white/5'
+                      }`}
+                    >
+                      {v}
+                    </button>
+                  ))}
+                </div>
+                <div className="mt-2 grid grid-cols-2 gap-2 rounded-xl bg-white/5 p-1">
+                  {([['desc', sortBy === 'date' ? 'Mais recentes' : 'Maior valor'], ['asc', sortBy === 'date' ? 'Mais antigos' : 'Menor valor']] as const).map(([k, v]) => (
+                    <button
+                      key={k}
+                      type="button"
+                      onClick={() => setSortDir(k)}
+                      className={`rounded-lg py-2 text-sm font-medium transition ${
+                        sortDir === k ? 'bg-emerald-500 text-slate-950' : 'text-slate-300 hover:bg-white/5'
+                      }`}
+                    >
+                      {v}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => setFilterOpen(false)}
+                className="w-full rounded-xl bg-emerald-500 py-3 text-sm font-semibold text-slate-950 transition hover:bg-emerald-400"
+              >
+                Ver {filteredAll.length} lançamento{filteredAll.length === 1 ? '' : 's'}
+              </button>
+            </div>
+          </div>
+        )}
 
         {/* Resumo */}
         <section className="rounded-2xl border border-white/10 bg-gradient-to-br from-slate-900 to-slate-900/40 p-5">
@@ -594,6 +860,12 @@ export default function Lancamentos() {
                 );
               })}
 
+              {visible < filteredAll.length && (
+                <div ref={sentinelRef} className="py-4 text-center text-xs text-slate-500">
+                  Carregando mais...
+                </div>
+              )}
+
               {filtered.length === 0 && (
                 <div className="rounded-2xl border border-dashed border-white/15 p-10 text-center">
                   <p className="text-3xl">🧾</p>
@@ -607,20 +879,6 @@ export default function Lancamentos() {
           )}
         </section>
 
-        {/* Links rápidos */}
-        <nav className="grid grid-cols-3 gap-2 text-center text-sm">
-          {[
-            { href: '/dashboard', label: 'Dashboard', icon: '📊' },
-            { href: '/recorrentes', label: 'Recorrentes', icon: '🔁' },
-            { href: '/investimentos', label: 'Investimentos', icon: '💰' },
-          ].map((l) => (
-            <Link key={l.href} href={l.href}
-              className="rounded-xl border border-white/10 bg-slate-900 p-3 transition hover:border-white/20">
-              <div className="text-xl">{l.icon}</div>
-              {l.label}
-            </Link>
-          ))}
-        </nav>
       </div>
     </main>
   );

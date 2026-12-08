@@ -1,6 +1,7 @@
 'use client';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { supabase } from '@/lib/supabase';
 
 type Inv = {
@@ -31,7 +32,7 @@ const daysUntil = (d: string) =>
   );
 
 const input =
-  'w-full rounded-xl border border-white/10 bg-white/5 px-4 py-3 text-sm placeholder:text-slate-500 outline-none transition focus:border-emerald-400/60 focus:ring-2 focus:ring-emerald-400/20';
+  'w-full rounded-xl border border-white/10 bg-white/5 min-h-[46px] min-w-0 max-w-full appearance-none px-4 py-3 text-base sm:text-sm placeholder:text-slate-500 outline-none transition focus:border-emerald-400/60 focus:ring-2 focus:ring-emerald-400/20';
 const label = 'mb-1 block text-xs font-medium uppercase tracking-wide text-slate-400';
 
 export default function Investimentos() {
@@ -50,6 +51,20 @@ export default function Investimentos() {
   const [msg, setMsg] = useState('');
   const [delTarget, setDelTarget] = useState<Inv | null>(null);
   const [busy, setBusy] = useState(false);
+  const router = useRouter();
+  const DRAFT_KEY = 'draft:investimento';
+  const pendingBanks = useRef<string[] | null>(null);
+
+  function goAddBank() {
+    sessionStorage.setItem(
+      DRAFT_KEY,
+      JSON.stringify({
+        editing, name, bankId, kind, amount, applied, liq, redeem, notes,
+        banksBefore: banks.map((b) => b.id),
+      })
+    );
+    router.push('/perfil/bancos?returnTo=' + encodeURIComponent('/investimentos'));
+  }
 
   const load = useCallback(async () => {
     const [inv, bk] = await Promise.all([
@@ -65,7 +80,33 @@ export default function Investimentos() {
   useEffect(() => {
     setApplied(todayStr());
     load();
+    const raw = sessionStorage.getItem(DRAFT_KEY);
+    if (!raw) return;
+    sessionStorage.removeItem(DRAFT_KEY);
+    try {
+      const d = JSON.parse(raw);
+      setEditing(d.editing ?? null);
+      setName(d.name ?? '');
+      setBankId(d.bankId ?? '');
+      setKind(d.kind ?? '');
+      setAmount(d.amount ?? '');
+      setApplied(d.applied || todayStr());
+      setLiq(d.liq ?? 'immediate');
+      setRedeem(d.redeem ?? '');
+      setNotes(d.notes ?? '');
+      pendingBanks.current = d.banksBefore ?? [];
+      setOpen(true);
+    } catch {}
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [load]);
+
+  // Seleciona automaticamente o banco recém-cadastrado ao voltar
+  useEffect(() => {
+    if (!pendingBanks.current || banks.length === 0) return;
+    const novo = banks.find((b) => !pendingBanks.current!.includes(b.id));
+    if (novo) setBankId(novo.id);
+    pendingBanks.current = null;
+  }, [banks]);
 
   useEffect(() => {
     if (!msg || msg === 'Salvando...') return;
@@ -281,19 +322,26 @@ export default function Investimentos() {
                 onChange={(e) => setName(e.target.value)} className={input} />
             </div>
 
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-2 gap-3 [&>*]:min-w-0">
               <div>
                 <span className={label}>Banco</span>
-                <select value={bankId} onChange={(e) => setBankId(e.target.value)} className={input}>
+                <select
+                  value={bankId}
+                  onChange={(e) =>
+                    e.target.value === '__new__' ? goAddBank() : setBankId(e.target.value)
+                  }
+                  className={input}
+                >
                   <option value="" className="bg-slate-900">Selecione</option>
                   {banks.map((b) => (
                     <option key={b.id} value={b.id} className="bg-slate-900">{b.name}</option>
                   ))}
+                  <option value="__new__" className="bg-slate-900">＋ Adicionar banco</option>
                 </select>
                 {banks.length === 0 && (
-                  <Link href="/perfil/bancos" className="mt-1 block text-xs text-emerald-300">
+                  <button type="button" onClick={goAddBank} className="mt-1 block text-xs text-emerald-300">
                     Cadastre um banco primeiro
-                  </Link>
+                  </button>
                 )}
               </div>
               <div>
@@ -303,7 +351,7 @@ export default function Investimentos() {
               </div>
             </div>
 
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-2 gap-3 [&>*]:min-w-0">
               <div>
                 <span className={label}>Valor (R$)</span>
                 <input placeholder="0,00" inputMode="decimal" value={amount}

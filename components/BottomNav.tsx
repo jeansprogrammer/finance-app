@@ -13,6 +13,29 @@ const RIGHT = [
   { href: '/investimentos', label: 'Investir', icon: '💰' },
 ];
 const ROUTES = ['/dashboard', '/lancamentos', '/recorrentes', '/investimentos', '/perfil'];
+const DRAFT_KEY = 'launch-draft';
+const NEW_BANK = '__new__';
+
+type Draft = {
+  kind: 'expense' | 'income' | 'investment';
+  returnTo: string;
+  knownBanks: string[];
+  desc: string;
+  amount: string;
+  date: string;
+  cat: string;
+  pay: string;
+  total: number;
+  current: number;
+  recurring: boolean;
+  invName: string;
+  bank: string;
+  invKind: string;
+  liquidity: 'immediate' | 'maturity';
+  redeemAt: string;
+  notes: string;
+  card: string;
+};
 
 type Kind = 'expense' | 'income' | 'investment';
 
@@ -36,7 +59,7 @@ const addMonths = (iso: string, n: number) => {
   return `${t.getFullYear()}-${pad2(t.getMonth() + 1)}-${pad2(Math.min(d, last))}`;
 };
 const FIELD =
-  'w-full rounded-xl border border-white/10 bg-white/5 px-4 py-3 text-sm placeholder:text-slate-500 outline-none transition focus:border-emerald-400/60 focus:ring-2 focus:ring-emerald-400/20';
+  'block w-full min-w-0 max-w-full appearance-none rounded-xl border border-white/10 bg-white/5 px-4 py-3 text-base sm:text-sm placeholder:text-slate-500 outline-none transition focus:border-emerald-400/60 focus:ring-2 focus:ring-emerald-400/20';
 const LABEL = 'mb-1 block text-xs font-medium uppercase tracking-wide text-slate-400';
 const today = () => {
   const d = new Date();
@@ -47,8 +70,22 @@ export default function BottomNav() {
   const pathname = usePathname();
   const [menu, setMenu] = useState(false);
   const [modal, setModal] = useState<Kind | null>(null);
+  const [draft, setDraft] = useState<Draft | null>(null);
 
   useEffect(() => setMenu(false), [pathname]);
+  useEffect(() => {
+    if (pathname.startsWith('/perfil')) return;
+    const raw = sessionStorage.getItem(DRAFT_KEY);
+    if (!raw) return;
+    sessionStorage.removeItem(DRAFT_KEY);
+    try {
+      const d = JSON.parse(raw) as Draft;
+      if (d.returnTo === pathname) {
+        setDraft(d);
+        setModal(d.kind);
+      }
+    } catch {}
+  }, [pathname]);
   useEffect(() => {
     if (!menu) return;
     const onKey = (e: KeyboardEvent) => e.key === 'Escape' && setMenu(false);
@@ -119,7 +156,16 @@ export default function BottomNav() {
         </div>
       )}
 
-      {modal && <LaunchModal kind={modal} onClose={() => setModal(null)} />}
+      {modal && (
+        <LaunchModal
+          kind={modal}
+          draft={draft}
+          onClose={() => {
+            setModal(null);
+            setDraft(null);
+          }}
+        />
+      )}
 
       <nav className="fixed inset-x-0 bottom-0 z-[70] border-t border-white/10 bg-slate-900/95 pb-[env(safe-area-inset-bottom)] backdrop-blur">
         <div className="mx-auto grid max-w-2xl grid-cols-5">
@@ -142,34 +188,33 @@ export default function BottomNav() {
   );
 }
 
-function LaunchModal({ kind, onClose }: { kind: Kind; onClose: () => void }) {
+function LaunchModal({ kind, draft, onClose }: { kind: Kind; draft: Draft | null; onClose: () => void }) {
   const router = useRouter();
   const pathname = usePathname();
   const isInv = kind === 'investment';
   const [cats, setCats] = useState<{ id: string | number; name: string; bucket: string; kind?: string }[]>([]);
-  const [desc, setDesc] = useState('');
-  const [amount, setAmount] = useState('');
-  const [date, setDate] = useState(today());
-  const [cat, setCat] = useState('');
-  const [pay, setPay] = useState(kind === 'income' ? 'conta_salario' : 'credito');
-  const [total, setTotal] = useState(1);
-  const [current, setCurrent] = useState(1);
-  const [recurring, setRecurring] = useState(false);
-  const [months, setMonths] = useState(1);
+  const [desc, setDesc] = useState(draft?.desc ?? '');
+  const [amount, setAmount] = useState(draft?.amount ?? '');
+  const [date, setDate] = useState(draft?.date ?? today());
+  const [cat, setCat] = useState(draft?.cat ?? '');
+  const [pay, setPay] = useState(draft?.pay ?? (kind === 'income' ? 'conta_salario' : 'credito'));
+  const [total, setTotal] = useState(draft?.total ?? 1);
+  const [current, setCurrent] = useState(draft?.current ?? 1);
+  const [recurring, setRecurring] = useState(draft?.recurring ?? false);
   const [msg, setMsg] = useState('');
   const [saving, setSaving] = useState(false);
-  const [invName, setInvName] = useState('');
-  const [bank, setBank] = useState('');
-  const [invKind, setInvKind] = useState('');
-  const [liquidity, setLiquidity] = useState<'immediate' | 'maturity'>('immediate');
-  const [redeemAt, setRedeemAt] = useState('');
-  const [notes, setNotes] = useState('');
-  const [card, setCard] = useState('');
+  const [invName, setInvName] = useState(draft?.invName ?? '');
+  const [bank, setBank] = useState(draft?.bank ?? '');
+  const [invKind, setInvKind] = useState(draft?.invKind ?? '');
+  const [liquidity, setLiquidity] = useState<'immediate' | 'maturity'>(draft?.liquidity ?? 'immediate');
+  const [redeemAt, setRedeemAt] = useState(draft?.redeemAt ?? '');
+  const [notes, setNotes] = useState(draft?.notes ?? '');
+  const [card, setCard] = useState(draft?.card ?? '');
   const [banks, setBanks] = useState<{ id: string; name: string }[]>([]);
   const [cards, setCards] = useState<{ id: string; bank_id: string; name_on_card: string; last4: string }[]>([]);
 
   const parcelado = kind === 'expense' && pay === 'credito' && total > 1;
-  const recorrente = kind === 'expense' && recurring && !parcelado;
+  const recorrente = kind !== 'investment' && recurring && !parcelado;
 
   const meta = ACTIONS.find((a) => a.kind === kind)!;
 
@@ -183,7 +228,19 @@ function LaunchModal({ kind, onClose }: { kind: Kind; onClose: () => void }) {
   }, [isInv]);
 
   useEffect(() => {
-    supabase.from('banks').select('id, name').order('name').then(({ data }) => setBanks(data ?? []));
+    supabase
+      .from('banks')
+      .select('id, name')
+      .order('name')
+      .then(({ data }) => {
+        const list = data ?? [];
+        setBanks(list);
+        const fresh = draft?.knownBanks && list.find((b) => !draft.knownBanks.includes(b.id));
+        if (fresh) {
+          setBank(fresh.id);
+          setCard('');
+        }
+      });
     supabase
       .from('cards')
       .select('id, bank_id, name_on_card, last4')
@@ -253,19 +310,62 @@ function LaunchModal({ kind, onClose }: { kind: Kind; onClose: () => void }) {
         date: addMonths(date, k),
         description: `${desc.trim()} (${current + k}/${total})`,
       }));
-    } else if (recorrente) {
-      rows = Array.from({ length: months + 1 }, (_, k) => ({ ...base, date: addMonths(date, k) }));
     } else {
       rows = [{ ...base, date }];
     }
     const { error } = await supabase.from(isInv ? 'investments' : 'transactions').insert(rows);
+    if (error) {
+      setSaving(false);
+      return setMsg(error.message);
+    }
+    if (recorrente) {
+      const { error: e2 } = await supabase.from('recurring_transactions').insert({
+        user_id: u.user.id,
+        type: kind,
+        description: desc.trim(),
+        amount_cents: cents,
+        category_id: cat,
+        payment_method: pay,
+        day_of_month: Number(date.slice(8, 10)),
+        last_generated_month: `${date.slice(0, 7)}-01`,
+      });
+      if (e2) {
+        setSaving(false);
+        return setMsg('Lançado, mas falhou ao criar a recorrência: ' + e2.message);
+      }
+    }
     setSaving(false);
-    if (error) return setMsg(error.message);
 
     onClose();
     const to = TARGET[kind];
     if (pathname.startsWith(to)) window.location.reload();
     else router.push(to);
+  }
+
+  function addBank() {
+    const d: Draft = {
+      kind,
+      returnTo: pathname,
+      knownBanks: banks.map((b) => b.id),
+      desc,
+      amount,
+      date,
+      cat,
+      pay,
+      total,
+      current,
+      recurring,
+      invName,
+      bank,
+      invKind,
+      liquidity,
+      redeemAt,
+      notes,
+      card,
+    };
+    sessionStorage.setItem(DRAFT_KEY, JSON.stringify(d));
+    onClose();
+    router.push(`/perfil/bancos?returnTo=${encodeURIComponent(pathname)}`);
   }
 
   const bankCards = cards.filter((c) => c.bank_id === bank);
@@ -275,17 +375,17 @@ function LaunchModal({ kind, onClose }: { kind: Kind; onClose: () => void }) {
       <select
         value={bank}
         onChange={(e) => {
+          if (e.target.value === NEW_BANK) return addBank();
           setBank(e.target.value);
           setCard('');
         }}
         className={FIELD + ' appearance-none'}
       >
-        <option value="" className="text-black">
-          {banks.length ? 'Selecione...' : 'Cadastre um banco no Perfil'}
-        </option>
+        <option value="" className="text-black">Selecione...</option>
         {banks.map((b) => (
           <option key={b.id} value={b.id} className="text-black">{b.name}</option>
         ))}
+        <option value={NEW_BANK} className="text-black">＋ Adicionar banco</option>
       </select>
     </div>
   );
@@ -312,7 +412,7 @@ function LaunchModal({ kind, onClose }: { kind: Kind; onClose: () => void }) {
       <button type="button" aria-label="Fechar" onClick={onClose} className="absolute inset-0 bg-black/70" />
       <form
         onSubmit={submit}
-        className="relative max-h-[90vh] w-full max-w-md space-y-4 overflow-y-auto rounded-t-3xl border border-white/10 bg-slate-900 p-5 shadow-2xl sm:rounded-3xl"
+        className="relative max-h-[90vh] w-full max-w-md space-y-4 overflow-y-auto overflow-x-hidden rounded-t-3xl border border-white/10 bg-slate-900 p-5 shadow-2xl sm:rounded-3xl"
       >
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-3">
@@ -343,7 +443,7 @@ function LaunchModal({ kind, onClose }: { kind: Kind; onClose: () => void }) {
         )}
 
         <div className="grid grid-cols-2 gap-3">
-          <div>
+          <div className="min-w-0">
             <span className={LABEL}>{parcelado ? 'Valor da parcela (R$)' : 'Valor (R$)'}</span>
             <input
               inputMode="decimal"
@@ -354,19 +454,24 @@ function LaunchModal({ kind, onClose }: { kind: Kind; onClose: () => void }) {
               autoFocus
             />
           </div>
-          <div>
+          <div className="min-w-0">
             <span className={LABEL}>{isInv ? 'Data da aplicação' : 'Data'}</span>
-            <input type="date" value={date} onChange={(e) => setDate(e.target.value)} className={FIELD} />
+            <input
+              type="date"
+              value={date}
+              onChange={(e) => setDate(e.target.value)}
+              className={FIELD + ' min-h-[50px] [&::-webkit-date-and-time-value]:text-left'}
+            />
           </div>
         </div>
 
         {isInv && (
           <>
             <div className="grid grid-cols-2 gap-3">
-              <div>
+              <div className="min-w-0">
                 {bankField}
               </div>
-              <div>
+              <div className="min-w-0">
                 <span className={LABEL}>Tipo</span>
                 <input value={invKind} onChange={(e) => setInvKind(e.target.value)} placeholder="Ex.: CDB, Ações" className={FIELD} />
               </div>
@@ -393,7 +498,13 @@ function LaunchModal({ kind, onClose }: { kind: Kind; onClose: () => void }) {
             {liquidity === 'maturity' && (
               <div>
                 <span className={LABEL}>Data de resgate</span>
-                <input type="date" min={date} value={redeemAt} onChange={(e) => setRedeemAt(e.target.value)} className={FIELD} />
+                <input
+                  type="date"
+                  min={date}
+                  value={redeemAt}
+                  onChange={(e) => setRedeemAt(e.target.value)}
+                  className={FIELD + ' min-h-[50px] [&::-webkit-date-and-time-value]:text-left'}
+                />
               </div>
             )}
 
@@ -473,15 +584,15 @@ function LaunchModal({ kind, onClose }: { kind: Kind; onClose: () => void }) {
               </div>
             )}
 
-            {kind === 'expense' && !parcelado && (
+            {!parcelado && (
               <div className="space-y-3 rounded-xl bg-white/5 p-3">
                 <div className="flex items-center justify-between">
-                  <span className="text-sm font-medium">Despesa recorrente</span>
+                  <span className="text-sm font-medium">{kind === 'income' ? 'Receita recorrente' : 'Despesa recorrente'}</span>
                   <button
                     type="button"
                     role="switch"
                     aria-checked={recurring}
-                    aria-label="Despesa recorrente"
+                    aria-label={kind === 'income' ? 'Receita recorrente' : 'Despesa recorrente'}
                     onClick={() => setRecurring((v) => !v)}
                     className={`relative h-6 w-11 shrink-0 rounded-full transition ${recurring ? 'bg-emerald-500' : 'bg-white/15'}`}
                   >
@@ -491,20 +602,9 @@ function LaunchModal({ kind, onClose }: { kind: Kind; onClose: () => void }) {
                   </button>
                 </div>
                 {recurring && (
-                  <div>
-                    <span className={LABEL}>Repetir por quantos meses à frente?</span>
-                    <select
-                      value={months}
-                      onChange={(e) => setMonths(Number(e.target.value))}
-                      className={FIELD + ' appearance-none'}
-                    >
-                      {Array.from({ length: 12 }, (_, i) => i + 1).map((n) => (
-                        <option key={n} value={n} className="text-black">
-                          {n} {n === 1 ? 'mês' : 'meses'}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
+                  <p className="text-xs text-slate-400">
+                    Será lançada todo dia {Number(date.slice(8, 10)) || '—'} de cada mês. Gerencie em Recorrentes.
+                  </p>
                 )}
               </div>
             )}

@@ -3,7 +3,7 @@ import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { supabase } from '@/lib/supabase';
 
-type Cat = { id: string | number; name: string };
+type Cat = { id: string | number; name: string; kind?: string };
 type Rec = {
   id: string;
   description: string;
@@ -13,6 +13,7 @@ type Rec = {
   day_of_month: number;
   active: boolean;
   last_generated_month: string | null;
+  type?: string;
   categories?: { name: string } | { name: string }[] | null;
 };
 
@@ -22,6 +23,12 @@ const PAY_LABEL: Record<string, string> = {
   pix: 'Pix',
   dinheiro: 'Dinheiro',
 };
+const PAY_INCOME: Record<string, string> = {
+  conta_salario: 'Conta salário',
+  pix: 'Pix',
+  dinheiro: 'Dinheiro',
+};
+const ALL_PAY: Record<string, string> = { ...PAY_LABEL, ...PAY_INCOME };
 const brl = (n: number) =>
   n.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 const pad = (n: number) => String(n).padStart(2, '0');
@@ -48,13 +55,14 @@ export default function Recorrentes() {
   const [day, setDay] = useState('1');
   const [cat, setCat] = useState('');
   const [pay, setPay] = useState('credito');
+  const [kind, setKind] = useState<'expense' | 'income'>('expense');
   const [msg, setMsg] = useState('');
 
   const start = monthStart();
   const monthLabel = new Date().toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' });
 
   const load = useCallback(async () => {
-    const { data: c } = await supabase.from('categories').select('id, name').order('name');
+    const { data: c } = await supabase.from('categories').select('id, name, kind').order('name');
     setCats((c as Cat[]) ?? []);
     const { data, error } = await supabase
       .from('recurring_transactions')
@@ -76,11 +84,17 @@ export default function Recorrentes() {
   const pending = recs.filter(
     (r) => r.active && (!r.last_generated_month || r.last_generated_month < start)
   );
-  const pendingTotal = pending.reduce((s, r) => s + r.amount_cents, 0) / 100;
-  const total = recs.filter((r) => r.active).reduce((s, r) => s + r.amount_cents, 0) / 100;
+  const isInc = (r: Rec) => r.type === 'income';
+  const sumOf = (list: Rec[]) => list.reduce((s, r) => s + r.amount_cents, 0) / 100;
+  const activeRecs = recs.filter((r) => r.active);
+  const incomeTotal = sumOf(activeRecs.filter(isInc));
+  const expenseTotal = sumOf(activeRecs.filter((r) => !isInc(r)));
+  const pendingInc = pending.filter(isInc).length;
+  const pendingExp = pending.length - pendingInc;
+  const catOptions = cats.filter((c) => (kind === 'income' ? c.kind === 'income' : c.kind !== 'income'));
 
   function reset() {
-    setDesc(''); setAmount(''); setDay('1'); setCat(''); setPay('credito');
+    setDesc(''); setAmount(''); setDay('1'); setCat(''); setPay('credito'); setKind('expense');
     setOpen(false);
   }
 
@@ -98,6 +112,7 @@ export default function Recorrentes() {
     if (!u.user) return setMsg('Erro: faça login.');
     const { error } = await supabase.from('recurring_transactions').insert({
       user_id: u.user.id,
+      type: kind,
       description: desc.trim(),
       amount_cents: Math.round(value * 100),
       category_id: cat,
@@ -133,7 +148,7 @@ export default function Recorrentes() {
 
     const rows = pending.map((r) => ({
       user_id: u.user!.id,
-      type: 'expense',
+      type: r.type ?? 'expense',
       date: dateForDay(r.day_of_month),
       description: r.description,
       amount_cents: r.amount_cents,
@@ -183,8 +198,10 @@ export default function Recorrentes() {
         <section className="space-y-4 rounded-2xl border border-white/10 bg-gradient-to-br from-slate-900 to-slate-900/40 p-5">
           <div className="flex items-start justify-between gap-3">
             <div>
-              <p className="text-xs uppercase tracking-wide text-slate-400">Total mensal ativo</p>
-              <p className="mt-1 text-3xl font-bold">{brl(total)}</p>
+              <p className="text-xs uppercase tracking-wide text-slate-400">Saldo mensal ativo</p>
+              <p className={`mt-1 text-3xl font-bold ${incomeTotal - expenseTotal < 0 ? 'text-red-400' : ''}`}>
+                {brl(incomeTotal - expenseTotal)}
+              </p>
             </div>
             <span className="rounded-full bg-white/10 px-3 py-1 text-xs capitalize text-slate-300">
               {monthLabel}
@@ -192,13 +209,15 @@ export default function Recorrentes() {
           </div>
 
           <div className="grid grid-cols-2 gap-3">
-            <div className="rounded-xl bg-amber-500/10 p-3">
-              <p className="text-xs text-amber-300">Pendente de gerar</p>
-              <p className="mt-0.5 font-semibold text-amber-300">{brl(pendingTotal)}</p>
-            </div>
             <div className="rounded-xl bg-emerald-500/10 p-3">
-              <p className="text-xs text-emerald-300">Já gerado</p>
-              <p className="mt-0.5 font-semibold text-emerald-300">{brl(total - pendingTotal)}</p>
+              <p className="text-xs text-emerald-300">Receitas</p>
+              <p className="mt-0.5 font-semibold text-emerald-300">{brl(incomeTotal)}</p>
+              <p className="text-[11px] text-slate-400">{pendingInc} pendente{pendingInc === 1 ? '' : 's'}</p>
+            </div>
+            <div className="rounded-xl bg-red-500/10 p-3">
+              <p className="text-xs text-red-300">Despesas</p>
+              <p className="mt-0.5 font-semibold text-red-300">{brl(expenseTotal)}</p>
+              <p className="text-[11px] text-slate-400">{pendingExp} pendente{pendingExp === 1 ? '' : 's'}</p>
             </div>
           </div>
 
@@ -220,6 +239,29 @@ export default function Recorrentes() {
             className="space-y-4 rounded-2xl border border-white/10 bg-slate-900 p-5"
           >
             <h2 className="font-semibold">Nova recorrência</h2>
+
+            <div className="grid grid-cols-2 gap-2 rounded-xl bg-white/5 p-1">
+              {(['expense', 'income'] as const).map((k) => (
+                <button
+                  key={k}
+                  type="button"
+                  onClick={() => {
+                    setKind(k);
+                    setCat('');
+                    setPay(k === 'income' ? 'conta_salario' : 'credito');
+                  }}
+                  className={`rounded-lg py-2.5 text-sm font-semibold transition ${
+                    kind === k
+                      ? k === 'expense'
+                        ? 'bg-red-500 text-white'
+                        : 'bg-emerald-500 text-slate-950'
+                      : 'text-slate-300 hover:bg-white/5'
+                  }`}
+                >
+                  {k === 'expense' ? 'Despesa' : 'Receita'}
+                </button>
+              ))}
+            </div>
 
             <div>
               <span className={label}>Descrição</span>
@@ -244,7 +286,7 @@ export default function Recorrentes() {
               <span className={label}>Categoria</span>
               <select value={cat} onChange={(e) => setCat(e.target.value)} className={select}>
                 <option value="" className="text-black">Selecione...</option>
-                {cats.map((c) => (
+                {catOptions.map((c) => (
                   <option key={c.id} value={String(c.id)} className="text-black">{c.name}</option>
                 ))}
               </select>
@@ -252,8 +294,8 @@ export default function Recorrentes() {
 
             <div>
               <span className={label}>Pagamento</span>
-              <div className="grid grid-cols-4 gap-2 rounded-xl bg-white/5 p-1">
-                {Object.entries(PAY_LABEL).map(([k, v]) => (
+              <div className={`grid ${kind === 'income' ? 'grid-cols-3' : 'grid-cols-4'} gap-2 rounded-xl bg-white/5 p-1`}>
+                {Object.entries(kind === 'income' ? PAY_INCOME : PAY_LABEL).map(([k, v]) => (
                   <button
                     key={k}
                     type="button"
@@ -289,7 +331,15 @@ export default function Recorrentes() {
             ))
           ) : (
             <>
-              {recs.map((r) => {
+              {(['income', 'expense'] as const).map((k) => {
+                const group = recs.filter((r) => (k === 'income') === isInc(r));
+                if (group.length === 0) return null;
+                return (
+                  <div key={k} className="space-y-3">
+                    <h2 className={`text-sm font-semibold ${k === 'income' ? 'text-emerald-300' : 'text-red-300'}`}>
+                      {k === 'income' ? 'Receitas' : 'Despesas'} · {group.length}
+                    </h2>
+                    {group.map((r) => {
                 const c = Array.isArray(r.categories) ? r.categories[0] : r.categories;
                 const done = !!r.last_generated_month && r.last_generated_month >= start;
                 const st = !r.active
@@ -309,10 +359,12 @@ export default function Recorrentes() {
                       <div className="min-w-0 flex-1">
                         <div className="flex items-start justify-between gap-2">
                           <h3 className="truncate font-semibold">{r.description}</h3>
-                          <span className="shrink-0 font-bold">{brl(r.amount_cents / 100)}</span>
+                          <span className={`shrink-0 font-bold ${isInc(r) ? 'text-emerald-300' : ''}`}>
+                            {isInc(r) ? '+' : ''}{brl(r.amount_cents / 100)}
+                          </span>
                         </div>
                         <p className="text-xs text-slate-400">
-                          Todo dia {r.day_of_month} · {c?.name ?? '—'} · {PAY_LABEL[r.payment_method] ?? r.payment_method}
+                          Todo dia {r.day_of_month} · {c?.name ?? '—'} · {ALL_PAY[r.payment_method] ?? r.payment_method}
                         </p>
 
                         <div className="mt-2">
@@ -332,6 +384,9 @@ export default function Recorrentes() {
                       </div>
                     </div>
                   </article>
+                );
+                    })}
+                  </div>
                 );
               })}
 
