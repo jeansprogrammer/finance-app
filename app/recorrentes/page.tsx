@@ -1,9 +1,9 @@
 'use client';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { supabase } from '@/lib/supabase';
 
-type Cat = { id: string | number; name: string; kind?: string };
+type Cat = { id: string | number; name: string; kind?: string; bucket?: string };
 type Rec = {
   id: string;
   description: string;
@@ -14,7 +14,7 @@ type Rec = {
   active: boolean;
   last_generated_month: string | null;
   type?: string;
-  categories?: { name: string } | { name: string }[] | null;
+  categories?: { name: string; bucket?: string } | { name: string; bucket?: string }[] | null;
 };
 
 const PAY_LABEL: Record<string, string> = {
@@ -29,6 +29,7 @@ const PAY_INCOME: Record<string, string> = {
   dinheiro: 'Dinheiro',
 };
 const ALL_PAY: Record<string, string> = { ...PAY_LABEL, ...PAY_INCOME };
+const PAGE_SIZE = 10;
 const brl = (n: number) =>
   n.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 const pad = (n: number) => String(n).padStart(2, '0');
@@ -57,16 +58,26 @@ export default function Recorrentes() {
   const [pay, setPay] = useState('credito');
   const [kind, setKind] = useState<'expense' | 'income'>('expense');
   const [msg, setMsg] = useState('');
+  const [bucketFilter, setBucketFilter] = useState<'all' | 'essential' | 'free'>('all');
+  const [catFilter, setCatFilter] = useState('all');
+  const [typeFilter, setTypeFilter] = useState<'all' | 'expense' | 'income'>('all');
+  const [sortBy, setSortBy] = useState<'date' | 'amount'>('date');
+  const [sortDir, setSortDir] = useState<'desc' | 'asc'>('asc');
+  const [filterOpen, setFilterOpen] = useState(false);
+  const [visible, setVisible] = useState(PAGE_SIZE);
+  const sentinelRef = useRef<HTMLDivElement | null>(null);
+  const [editRec, setEditRec] = useState<Rec | null>(null);
+  const [editDay, setEditDay] = useState('1');
 
   const start = monthStart();
   const monthLabel = new Date().toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' });
 
   const load = useCallback(async () => {
-    const { data: c } = await supabase.from('categories').select('id, name, kind').order('name');
+    const { data: c } = await supabase.from('categories').select('id, name, bucket, kind').order('name');
     setCats((c as Cat[]) ?? []);
     const { data, error } = await supabase
       .from('recurring_transactions')
-      .select('*, categories(name)')
+      .select('*, categories(name, bucket)')
       .order('day_of_month');
     if (error) setMsg('Erro: ' + error.message);
     else setRecs((data as Rec[]) ?? []);
@@ -132,13 +143,87 @@ export default function Recorrentes() {
     load();
   }
 
-  async function remove(id: string) {
-    if (!confirm('Excluir esta recorrência? Lançamentos já gerados continuam.')) return;
-    const { error } = await supabase.from('recurring_transactions').delete().eq('id', id);
+  function openEdit(r: Rec) {
+    setEditRec(r);
+    setEditDay(String(r.day_of_month));
+  }
+
+  async function saveEdit(e: React.FormEvent) {
+    e.preventDefault();
+    if (!editRec) return;
+    const d = Number(editDay);
+    if (!Number.isInteger(d) || d < 1 || d > 31) return setMsg('Erro: o dia deve ser de 1 a 31.');
+    setMsg('Salvando...');
+    const { error } = await supabase
+      .from('recurring_transactions').update({ day_of_month: d }).eq('id', editRec.id);
     if (error) return setMsg('Erro: ' + error.message);
-    setMsg('Excluído ✅');
+    setEditRec(null);
+    setMsg('Dia atualizado ✅');
     load();
   }
+
+  const filterCatOptions = cats.filter((c) => bucketFilter === 'all' || c.bucket === bucketFilter);
+  const filteredAll = recs
+    .filter((r) => {
+      const c = Array.isArray(r.categories) ? r.categories[0] : r.categories;
+      if (typeFilter === 'income' && !isInc(r)) return false;
+      if (typeFilter === 'expense' && isInc(r)) return false;
+      if (bucketFilter !== 'all' && c?.bucket !== bucketFilter) return false;
+      if (catFilter !== 'all' && String(r.category_id) !== catFilter) return false;
+      return true;
+    })
+    .sort((a, b) => {
+      const dir = sortDir === 'asc' ? 1 : -1;
+      if (sortBy === 'amount') return (a.amount_cents - b.amount_cents) * dir;
+      return (a.day_of_month - b.day_of_month) * dir;
+    });
+  const pageItems = filteredAll.slice(0, visible);
+  const activeCount =
+    (bucketFilter !== 'all' ? 1 : 0) +
+    (catFilter !== 'all' ? 1 : 0) +
+    (typeFilter !== 'all' ? 1 : 0) +
+    (sortBy !== 'date' || sortDir !== 'asc' ? 1 : 0);
+  const filtering = bucketFilter !== 'all' || catFilter !== 'all' || typeFilter !== 'all';
+
+  function clearFilters() {
+    setBucketFilter('all');
+    setCatFilter('all');
+    setTypeFilter('all');
+    setSortBy('date');
+    setSortDir('asc');
+  }
+
+  // Volta para os primeiros itens ao mudar filtros ou ordenação
+  useEffect(() => {
+    setVisible(PAGE_SIZE);
+  }, [bucketFilter, catFilter, typeFilter, sortBy, sortDir]);
+
+  // Carrega mais ao chegar no fim da lista
+  useEffect(() => {
+    const el = sentinelRef.current;
+    if (!el || loading || visible >= filteredAll.length) return;
+    const obs = new IntersectionObserver(
+      (entries) => {
+        if (entries[0].isIntersecting) setVisible((v) => v + PAGE_SIZE);
+      },
+      { rootMargin: '200px' }
+    );
+    obs.observe(el);
+    return () => obs.disconnect();
+  }, [visible, filteredAll.length, loading]);
+
+  // Fecha os pop-ups com Esc
+  useEffect(() => {
+    if (!filterOpen && !editRec) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setFilterOpen(false);
+        setEditRec(null);
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [filterOpen, editRec]);
 
   async function generate() {
     if (pending.length === 0) return setMsg('Nada pendente neste mês.');
@@ -174,11 +259,28 @@ export default function Recorrentes() {
     <main className="min-h-screen bg-slate-950 text-slate-100">
       <div className="mx-auto max-w-2xl space-y-5 px-4 py-6 sm:px-6">
         {/* Cabeçalho */}
-        <header>
-          <Link href="/dashboard" className="text-xs text-slate-400 hover:text-slate-200">
-            ← Dashboard
-          </Link>
-          <h1 className="text-2xl font-bold tracking-tight">Recorrentes</h1>
+        <header className="flex items-center justify-between pr-14 sm:pr-0">
+          <div>
+            <Link href="/dashboard" className="text-xs text-slate-400 hover:text-slate-200">
+              ← Dashboard
+            </Link>
+            <h1 className="text-2xl font-bold tracking-tight">Recorrentes</h1>
+          </div>
+          <button
+            type="button"
+            onClick={() => setFilterOpen(true)}
+            aria-label="Filtros"
+            className="relative flex h-11 w-11 items-center justify-center rounded-full border border-white/10 bg-slate-900 text-slate-200 transition hover:bg-white/10"
+          >
+            <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M3 5h18l-7 8v6l-4 2v-8L3 5z" />
+            </svg>
+            {activeCount > 0 && (
+              <span className="absolute -right-1 -top-1 flex h-5 min-w-5 items-center justify-center rounded-full bg-emerald-500 px-1 text-[11px] font-bold text-slate-950">
+                {activeCount}
+              </span>
+            )}
+          </button>
         </header>
 
         {/* Aviso */}
@@ -323,6 +425,179 @@ export default function Recorrentes() {
           </form>
         )}
 
+        {/* Pop-up de edição */}
+        {editRec && (
+          <div
+            className="fixed inset-0 z-[80] flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm"
+            onClick={() => setEditRec(null)}
+          >
+            <form
+              onSubmit={saveEdit}
+              onClick={(e) => e.stopPropagation()}
+              className="w-full max-w-sm space-y-4 rounded-2xl border border-white/10 bg-slate-900 p-5 shadow-2xl"
+            >
+              <div className="flex items-center gap-3">
+                <span className="flex h-10 w-10 items-center justify-center rounded-full bg-emerald-500/15 text-lg">🔁</span>
+                <div className="min-w-0">
+                  <h2 className="font-semibold">Editar recorrência</h2>
+                  <p className="truncate text-xs text-slate-400">
+                    {editRec.description} · {brl(editRec.amount_cents / 100)}
+                  </p>
+                </div>
+              </div>
+
+              <div>
+                <span className={label}>Dia do mês</span>
+                <input
+                  type="number"
+                  min={1}
+                  max={31}
+                  value={editDay}
+                  onChange={(e) => setEditDay(e.target.value)}
+                  className={input}
+                  autoFocus
+                />
+                <p className="mt-1 text-xs text-slate-400">
+                  Vale para os próximos lançamentos. O que já foi gerado neste mês não muda.
+                </p>
+              </div>
+
+              <div className="flex gap-2 pt-1">
+                <button type="submit"
+                  className="flex-1 rounded-xl bg-emerald-500 py-3 text-sm font-semibold text-slate-950 transition hover:bg-emerald-400">
+                  Atualizar
+                </button>
+                <button type="button" onClick={() => setEditRec(null)}
+                  className="rounded-xl border border-white/10 px-5 text-sm text-slate-300 transition hover:bg-white/5">
+                  Cancelar
+                </button>
+              </div>
+            </form>
+          </div>
+        )}
+
+        {/* Pop-up de filtros */}
+        {filterOpen && (
+          <div
+            className="fixed inset-0 z-[80] flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm"
+            onClick={() => setFilterOpen(false)}
+          >
+            <div
+              role="dialog"
+              aria-modal="true"
+              onClick={(e) => e.stopPropagation()}
+              className="max-h-[90vh] w-full max-w-md space-y-4 overflow-y-auto rounded-2xl border border-white/10 bg-slate-900 p-5 shadow-2xl"
+            >
+              <div className="flex items-center justify-between">
+                <h2 className="font-semibold">Filtros</h2>
+                <button type="button" onClick={clearFilters} className="text-xs text-emerald-300 hover:underline">
+                  Limpar
+                </button>
+              </div>
+
+              <div>
+                <span className={label}>Tipo de gasto</span>
+                <div className="grid grid-cols-3 gap-2 rounded-xl bg-white/5 p-1">
+                  {([['all', 'Todos'], ['essential', 'Essencial'], ['free', 'Livre']] as const).map(([k, v]) => (
+                    <button
+                      key={k}
+                      type="button"
+                      onClick={() => {
+                        setBucketFilter(k);
+                        setCatFilter('all');
+                      }}
+                      className={`rounded-lg py-2 text-sm font-medium transition ${
+                        bucketFilter === k ? 'bg-emerald-500 text-slate-950' : 'text-slate-300 hover:bg-white/5'
+                      }`}
+                    >
+                      {v}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div>
+                <span className={label}>Categoria</span>
+                <select
+                  value={catFilter}
+                  onChange={(e) => setCatFilter(e.target.value)}
+                  aria-label="Filtrar por categoria"
+                  className={select}
+                >
+                  <option value="all" className="text-black">Todas as categorias</option>
+                  {filterCatOptions.map((c) => (
+                    <option key={c.id} value={String(c.id)} className="text-black">{c.name}</option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <span className={label}>Movimentação</span>
+                <div className="grid grid-cols-3 gap-2 rounded-xl bg-white/5 p-1">
+                  {([['all', 'Todas'], ['expense', 'Despesa'], ['income', 'Receita']] as const).map(([k, v]) => (
+                    <button
+                      key={k}
+                      type="button"
+                      onClick={() => setTypeFilter(k)}
+                      className={`rounded-lg py-2 text-sm font-medium transition ${
+                        typeFilter === k ? 'bg-emerald-500 text-slate-950' : 'text-slate-300 hover:bg-white/5'
+                      }`}
+                    >
+                      {v}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div>
+                <span className={label}>Classificar por</span>
+                <div className="grid grid-cols-2 gap-2 rounded-xl bg-white/5 p-1">
+                  {([['date', 'Data'], ['amount', 'Valor']] as const).map(([k, v]) => (
+                    <button
+                      key={k}
+                      type="button"
+                      onClick={() => setSortBy(k)}
+                      className={`rounded-lg py-2 text-sm font-medium transition ${
+                        sortBy === k ? 'bg-emerald-500 text-slate-950' : 'text-slate-300 hover:bg-white/5'
+                      }`}
+                    >
+                      {v}
+                    </button>
+                  ))}
+                </div>
+                <div className="mt-2 grid grid-cols-2 gap-2 rounded-xl bg-white/5 p-1">
+                  {([['asc', sortBy === 'date' ? 'Início do mês' : 'Menor valor'], ['desc', sortBy === 'date' ? 'Fim do mês' : 'Maior valor']] as const).map(([k, v]) => (
+                    <button
+                      key={k}
+                      type="button"
+                      onClick={() => setSortDir(k)}
+                      className={`rounded-lg py-2 text-sm font-medium transition ${
+                        sortDir === k ? 'bg-emerald-500 text-slate-950' : 'text-slate-300 hover:bg-white/5'
+                      }`}
+                    >
+                      {v}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => setFilterOpen(false)}
+                className="w-full rounded-xl bg-emerald-500 py-3 text-sm font-semibold text-slate-950 transition hover:bg-emerald-400"
+              >
+                Ver {filteredAll.length} recorrência{filteredAll.length === 1 ? '' : 's'}
+              </button>
+            </div>
+          </div>
+        )}
+
+        {filtering && (
+          <p className="text-center text-xs text-slate-400">
+            {filteredAll.length} de {recs.length} recorrência{recs.length === 1 ? '' : 's'} com os filtros aplicados
+          </p>
+        )}
+
         {/* Lista */}
         <section className="space-y-3">
           {loading ? (
@@ -331,19 +606,11 @@ export default function Recorrentes() {
             ))
           ) : (
             <>
-              {(['income', 'expense'] as const).map((k) => {
-                const group = recs.filter((r) => (k === 'income') === isInc(r));
-                if (group.length === 0) return null;
-                return (
-                  <div key={k} className="space-y-3">
-                    <h2 className={`text-sm font-semibold ${k === 'income' ? 'text-emerald-300' : 'text-red-300'}`}>
-                      {k === 'income' ? 'Receitas' : 'Despesas'} · {group.length}
-                    </h2>
-                    {group.map((r) => {
+              {pageItems.map((r) => {
                 const c = Array.isArray(r.categories) ? r.categories[0] : r.categories;
                 const done = !!r.last_generated_month && r.last_generated_month >= start;
                 const st = !r.active
-                  ? { text: 'Pausado', cls: 'bg-white/10 text-slate-300' }
+                  ? { text: 'Desativado', cls: 'bg-white/10 text-slate-300' }
                   : done
                   ? { text: 'Gerado ✅', cls: 'bg-emerald-500/15 text-emerald-300' }
                   : { text: 'Pendente', cls: 'bg-amber-500/15 text-amber-300' };
@@ -373,27 +640,44 @@ export default function Recorrentes() {
                           </span>
                         </div>
 
-                        <div className="mt-3 flex gap-4 text-xs">
-                          <button onClick={() => toggle(r)} className="text-slate-300 hover:text-white">
-                            {r.active ? '⏸️ Pausar' : '▶️ Ativar'}
-                          </button>
-                          <button onClick={() => remove(r.id)} className="text-red-400 hover:text-red-300">
-                            🗑️ Excluir
-                          </button>
-                        </div>
+                        <div className="mt-3 flex items-center justify-between gap-3 text-xs">
+                              <button onClick={() => openEdit(r)} className="text-slate-300 hover:text-white">
+                                ✏️ Editar
+                              </button>
+                              <div className="flex items-center gap-2 text-slate-300">
+                                <span>{r.active ? 'Recorrente' : 'Não recorrente'}</span>
+                                <button
+                                  type="button"
+                                  role="switch"
+                                  aria-checked={r.active}
+                                  aria-label="Recorrente"
+                                  onClick={() => toggle(r)}
+                                  className={`relative h-6 w-11 shrink-0 rounded-full transition ${r.active ? 'bg-emerald-500' : 'bg-white/15'}`}
+                                >
+                                  <span
+                                    className={`absolute top-0.5 h-5 w-5 rounded-full bg-white transition-all ${r.active ? 'left-[22px]' : 'left-0.5'}`}
+                                  />
+                                </button>
+                              </div>
+                            </div>
                       </div>
                     </div>
                   </article>
                 );
-                    })}
-                  </div>
-                );
               })}
 
-              {recs.length === 0 && (
+              {visible < filteredAll.length && (
+                <div ref={sentinelRef} className="py-4 text-center text-xs text-slate-500">
+                  Carregando mais...
+                </div>
+              )}
+
+              {filteredAll.length === 0 && (
                 <div className="rounded-2xl border border-dashed border-white/15 p-10 text-center">
                   <p className="text-3xl">🔁</p>
-                  <p className="mt-2 font-medium">Nenhuma recorrência ainda</p>
+                  <p className="mt-2 font-medium">
+                    {filtering ? 'Nenhuma recorrência com esses filtros' : 'Nenhuma recorrência ainda'}
+                  </p>
                   <p className="text-sm text-slate-400">Suas assinaturas e contas fixas aparecerão aqui.</p>
                 </div>
               )}

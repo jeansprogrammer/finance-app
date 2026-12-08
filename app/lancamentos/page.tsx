@@ -67,6 +67,7 @@ export default function Lancamentos() {
   const [card, setCard] = useState('');
   const [editType, setEditType] = useState('expense');
   const [recurring, setRecurring] = useState(false);
+  const [recId, setRecId] = useState<string | number | null>(null);
   const [banks, setBanks] = useState<Row[]>([]);
   const [cards, setCards] = useState<Row[]>([]);
   const [msg, setMsg] = useState('');
@@ -196,6 +197,7 @@ export default function Lancamentos() {
     setCard('');
     setEditType('expense');
     setRecurring(false);
+    setRecId(null);
     setOpen(false);
   }
 
@@ -222,7 +224,13 @@ export default function Lancamentos() {
       const { error } = await supabase.from('transactions').update(payload).eq('id', editing);
       if (error) return setMsg('Erro: ' + error.message);
 
-      if (recurring) {
+      if (recId) {
+        const { error: er } = await supabase
+          .from('recurring_transactions')
+          .update({ active: recurring })
+          .eq('id', recId);
+        if (er) return setMsg('Erro: lançamento salvo, mas falhou a recorrência: ' + er.message);
+      } else if (recurring) {
         const cents = Math.round(value * 100);
         const dayOfMonth = Number(date.slice(8, 10));
         const rdesc = desc.trim() || cats.find((c) => String(c.id) === cat)?.name || 'Recorrente';
@@ -276,7 +284,24 @@ export default function Lancamentos() {
     setCard(String(t[CARD.fk] ?? ''));
     setEditType(t.type ?? 'expense');
     setRecurring(false);
+    setRecId(null);
     setOpen(true);
+    const rCat = Array.isArray(t.categories) ? t.categories[0] : t.categories;
+    const rdesc = String((COL.desc && t[COL.desc]) || '').trim() || rCat?.name || 'Recorrente';
+    supabase
+      .from('recurring_transactions')
+      .select('id, active')
+      .eq('type', t.type ?? 'expense')
+      .eq('description', rdesc)
+      .eq('amount_cents', Number(t[COL.amount]))
+      .eq('day_of_month', Number(String(t[COL.date]).slice(8, 10)))
+      .limit(1)
+      .then(({ data }) => {
+        if (data?.[0]) {
+          setRecId(data[0].id);
+          setRecurring(!!data[0].active);
+        }
+      });
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }
 
