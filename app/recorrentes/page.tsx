@@ -274,7 +274,7 @@ export default function Recorrentes() {
     <main className="min-h-screen bg-slate-950 text-slate-100">
       <div className="mx-auto max-w-2xl space-y-5 px-4 py-6 sm:px-6">
         {/* Cabeçalho */}
-        <header className="flex items-center justify-between pr-14 sm:pr-0">
+        <header className="flex items-center justify-between">
           <div>
             <Link href="/dashboard" className="text-xs text-slate-400 hover:text-slate-200">
               ← Dashboard
