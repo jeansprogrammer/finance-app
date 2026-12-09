@@ -115,17 +115,6 @@ export default function BottomNav() {
 
   return (
     <>
-      {/* Perfil: círculo flutuante fixo */}
-      <Link
-        href="/perfil"
-        aria-label="Perfil"
-        aria-current={pathname.startsWith('/perfil') ? 'page' : undefined}
-        className={`fixed right-4 top-[calc(env(safe-area-inset-top)+0.75rem)] z-50 flex h-11 w-11 items-center justify-center rounded-full bg-slate-800 text-xl shadow-lg shadow-black/40 ring-2 transition hover:bg-slate-700 ${
-          pathname.startsWith('/perfil') ? 'ring-emerald-400' : 'ring-white/20'
-        }`}
-      >
-        👤
-      </Link>
 
       {/* Menu do botão Lançar */}
       {menu && (

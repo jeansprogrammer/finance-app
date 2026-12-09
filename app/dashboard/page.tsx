@@ -101,9 +101,8 @@ function CategoryChart({ data }: { data: CatSlice[] }) {
                 onMouseEnter={() => setHover(i)}
                 onMouseLeave={() => setHover(null)}
                 onClick={() => setPinned(pinned === i ? null : i)}
-                className={`flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left text-sm transition ${
-                  active === i ? 'bg-white/10' : 'hover:bg-white/5'
-                }`}
+                className={`flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left text-sm transition ${active === i ? 'bg-white/10' : 'hover:bg-white/5'
+                  }`}
               >
                 <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ background: PALETTE[i % PALETTE.length] }} />
                 <span className="min-w-0 flex-1 truncate">{d.name}</span>
@@ -217,145 +216,152 @@ export default function Dashboard() {
 
   return (
     <main className="min-h-screen bg-slate-950 text-slate-100">
-    <div className="mx-auto max-w-2xl space-y-5 px-4 py-6 sm:px-6">
-      {/* Navbar (rola com a página; o perfil flutuante fica no BottomNav) */}
-      <nav className="flex items-center justify-between">
-        <Link href="/dashboard" className="flex items-center gap-2">
-          <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-emerald-500 text-lg font-extrabold text-slate-950 shadow-lg shadow-emerald-500/20">
-            $
-          </span>
-          <span className="text-lg font-bold tracking-tight">Finanças</span>
-        </Link>
-        <div className="h-11 w-11" aria-hidden />
-      </nav>
-
-      <header>
-        <p className="text-xs text-slate-400">Visão geral</p>
-        <h1 className="text-2xl font-bold tracking-tight">Dashboard</h1>
-      </header>
-
-      {/* Seletor de mês */}
-      <div className="flex items-center justify-between rounded-full border border-white/10 bg-slate-900 p-1">
-        <button onClick={() => shift(-1)} aria-label="Mês anterior"
-          className="h-9 w-9 rounded-full hover:bg-white/10">◀</button>
-        <span className="font-semibold">{monthLabel}</span>
-        <button onClick={() => shift(1)} aria-label="Próximo mês"
-          className="h-9 w-9 rounded-full hover:bg-white/10">▶</button>
-      </div>
-
-      {err && (
-        <div className="rounded-xl border border-red-500/40 bg-red-500/10 p-3 text-sm text-red-300">
-          {err}
-        </div>
-      )}
-
-      {!err && income === 0 && !loading && (
-        <div className="flex items-center justify-between gap-3 rounded-xl border border-amber-500/40 bg-amber-500/10 p-3 text-sm text-amber-200">
-          <span>Defina sua renda para ver o planejamento.</span>
-          <Link href="/perfil" className="shrink-0 rounded-full bg-amber-500 px-3 py-1 font-semibold text-black">
-            Ir para Metas
+      <div className="mx-auto max-w-2xl space-y-5 px-4 py-6 sm:px-6">
+        {/* Navbar (rola com a página; o perfil flutuante fica no BottomNav) */}
+        <nav className="flex items-center justify-between">
+          <Link href="/dashboard" className="flex items-center gap-2">
+            <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-emerald-500 text-lg font-extrabold text-slate-950 shadow-lg shadow-emerald-500/20">
+              $
+            </span>
+            <span className="text-lg font-bold tracking-tight">Finanças</span>
           </Link>
+          <Link
+            href="/perfil"
+            aria-label="Perfil"
+            className="flex h-11 w-11 items-center justify-center rounded-full bg-slate-800 text-xl ring-2 ring-white/20 transition hover:bg-slate-700"
+          >
+            👤
+          </Link>
+
+        </nav>
+
+        <header>
+          <p className="text-xs text-slate-400">Visão geral</p>
+          <h1 className="text-2xl font-bold tracking-tight">Dashboard</h1>
+        </header>
+
+        {/* Seletor de mês */}
+        <div className="flex items-center justify-between rounded-full border border-white/10 bg-slate-900 p-1">
+          <button onClick={() => shift(-1)} aria-label="Mês anterior"
+            className="h-9 w-9 rounded-full hover:bg-white/10">◀</button>
+          <span className="font-semibold">{monthLabel}</span>
+          <button onClick={() => shift(1)} aria-label="Próximo mês"
+            className="h-9 w-9 rounded-full hover:bg-white/10">▶</button>
         </div>
-      )}
 
-      {loading ? (
-        <div className="space-y-3">
-          {[0, 1, 2, 3].map((i) => (
-            <div key={i} className="h-28 animate-pulse rounded-2xl bg-slate-900" />
-          ))}
-        </div>
-      ) : (
-        <>
-          {/* Resumo */}
-          <section className="space-y-4 rounded-2xl border border-white/10 bg-gradient-to-br from-slate-900 to-slate-900/40 p-5">
-            <div className="grid grid-cols-3 gap-2 text-center">
-              <div>
-                <div className="text-xs opacity-60">Renda</div>
-                <div className="font-bold">{brl(income)}</div>
-              </div>
-              <div>
-                <div className="text-xs opacity-60">Gasto</div>
-                <div className="font-bold">{brl(totalReal)}</div>
-              </div>
-              <div>
-                <div className="text-xs opacity-60">Saldo</div>
-                <div className={`font-bold ${balance < 0 ? 'text-red-400' : 'text-emerald-400'}`}>
-                  {brl(balance)}
-                </div>
-              </div>
-            </div>
+        {err && (
+          <div className="rounded-xl border border-red-500/40 bg-red-500/10 p-3 text-sm text-red-300">
+            {err}
+          </div>
+        )}
 
-            <div className="flex h-3 overflow-hidden rounded-full bg-white/10">
-              {BUCKETS.map(({ key, bar }) => (
-                <div key={key} className={bar}
-                  style={{ width: `${(real[key] / scale) * 100}%` }} />
-              ))}
-            </div>
-            <div className="flex flex-wrap justify-center gap-x-4 gap-y-1 text-xs opacity-80">
-              {BUCKETS.map(({ key, label, dot }) => (
-                <span key={key} className="flex items-center gap-1">
-                  <span className={`h-2 w-2 rounded-full ${dot}`} />
-                  {label}: {brl(real[key])}
-                </span>
-              ))}
-            </div>
-          </section>
+        {!err && income === 0 && !loading && (
+          <div className="flex items-center justify-between gap-3 rounded-xl border border-amber-500/40 bg-amber-500/10 p-3 text-sm text-amber-200">
+            <span>Defina sua renda para ver o planejamento.</span>
+            <Link href="/perfil" className="shrink-0 rounded-full bg-amber-500 px-3 py-1 font-semibold text-black">
+              Ir para Metas
+            </Link>
+          </div>
+        )}
 
-          <CategoryChart data={byCat} />
-
-          {/* Cards por categoria */}
-          {BUCKETS.map(({ key, label, icon, bar }) => {
-            const planned = (income * pct[key]) / 100;
-            const r = real[key];
-            const over = key !== 'investment' && planned > 0 && r > planned;
-            const used = planned > 0 ? Math.round((r / planned) * 100) : 0;
-            const width = planned > 0 ? Math.min((r / planned) * 100, 100) : 0;
-            const st = status(key, planned, r);
-            return (
-              <Link key={key} href={HREF[key]} className="block space-y-3 rounded-2xl border border-white/10 bg-slate-900 p-4 transition hover:border-white/20 active:scale-[0.99]">
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-2">
-                    <span className="text-xl">{icon}</span>
-                    <b>{label}</b>
-                    <span className="text-xs opacity-60">{pct[key]}% da renda</span>
-                  </div>
-                  <span className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${st.cls}`}>
-                    {st.text}
-                  </span>
-                </div>
-
+        {loading ? (
+          <div className="space-y-3">
+            {[0, 1, 2, 3].map((i) => (
+              <div key={i} className="h-28 animate-pulse rounded-2xl bg-slate-900" />
+            ))}
+          </div>
+        ) : (
+          <>
+            {/* Resumo */}
+            <section className="space-y-4 rounded-2xl border border-white/10 bg-gradient-to-br from-slate-900 to-slate-900/40 p-5">
+              <div className="grid grid-cols-3 gap-2 text-center">
                 <div>
-                  <div className="h-3 overflow-hidden rounded-full bg-white/10">
-                    <div style={{ width: `${width}%` }}
-                      className={`h-full rounded-full transition-all ${over ? 'bg-red-500' : bar}`} />
-                  </div>
-                  <div className="mt-1 text-right text-xs opacity-70">{used}% usado</div>
+                  <div className="text-xs opacity-60">Renda</div>
+                  <div className="font-bold">{brl(income)}</div>
                 </div>
+                <div>
+                  <div className="text-xs opacity-60">Gasto</div>
+                  <div className="font-bold">{brl(totalReal)}</div>
+                </div>
+                <div>
+                  <div className="text-xs opacity-60">Saldo</div>
+                  <div className={`font-bold ${balance < 0 ? 'text-red-400' : 'text-emerald-400'}`}>
+                    {brl(balance)}
+                  </div>
+                </div>
+              </div>
 
-                <div className="grid grid-cols-2 gap-2 text-sm">
+              <div className="flex h-3 overflow-hidden rounded-full bg-white/10">
+                {BUCKETS.map(({ key, bar }) => (
+                  <div key={key} className={bar}
+                    style={{ width: `${(real[key] / scale) * 100}%` }} />
+                ))}
+              </div>
+              <div className="flex flex-wrap justify-center gap-x-4 gap-y-1 text-xs opacity-80">
+                {BUCKETS.map(({ key, label, dot }) => (
+                  <span key={key} className="flex items-center gap-1">
+                    <span className={`h-2 w-2 rounded-full ${dot}`} />
+                    {label}: {brl(real[key])}
+                  </span>
+                ))}
+              </div>
+            </section>
+
+            <CategoryChart data={byCat} />
+
+            {/* Cards por categoria */}
+            {BUCKETS.map(({ key, label, icon, bar }) => {
+              const planned = (income * pct[key]) / 100;
+              const r = real[key];
+              const over = key !== 'investment' && planned > 0 && r > planned;
+              const used = planned > 0 ? Math.round((r / planned) * 100) : 0;
+              const width = planned > 0 ? Math.min((r / planned) * 100, 100) : 0;
+              const st = status(key, planned, r);
+              return (
+                <Link key={key} href={HREF[key]} className="block space-y-3 rounded-2xl border border-white/10 bg-slate-900 p-4 transition hover:border-white/20 active:scale-[0.99]">
+                  <div className="flex items-center justify-between">
+                    <div className="flex items-center gap-2">
+                      <span className="text-xl">{icon}</span>
+                      <b>{label}</b>
+                      <span className="text-xs opacity-60">{pct[key]}% da renda</span>
+                    </div>
+                    <span className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${st.cls}`}>
+                      {st.text}
+                    </span>
+                  </div>
+
                   <div>
-                    <div className="text-xs opacity-60">Planejado</div>
-                    <div className="font-semibold">{brl(planned)}</div>
+                    <div className="h-3 overflow-hidden rounded-full bg-white/10">
+                      <div style={{ width: `${width}%` }}
+                        className={`h-full rounded-full transition-all ${over ? 'bg-red-500' : bar}`} />
+                    </div>
+                    <div className="mt-1 text-right text-xs opacity-70">{used}% usado</div>
                   </div>
-                  <div className="text-right">
-                    <div className="text-xs opacity-60">Real</div>
-                    <div className={`font-semibold ${over ? 'text-red-400' : ''}`}>{brl(r)}</div>
+
+                  <div className="grid grid-cols-2 gap-2 text-sm">
+                    <div>
+                      <div className="text-xs opacity-60">Planejado</div>
+                      <div className="font-semibold">{brl(planned)}</div>
+                    </div>
+                    <div className="text-right">
+                      <div className="text-xs opacity-60">Real</div>
+                      <div className={`font-semibold ${over ? 'text-red-400' : ''}`}>{brl(r)}</div>
+                    </div>
                   </div>
-                </div>
 
-                <div className="text-sm opacity-70">
-                  {key === 'investment'
-                    ? (planned > 0 && r >= planned ? 'Meta do mês cumprida 🎉' : `Faltam ${brl(Math.max(planned - r, 0))} para a meta`)
-                    : (over ? `Estourou ${brl(r - planned)}` : `Ainda resta ${brl(Math.max(planned - r, 0))}`)}
-                </div>
-              </Link>
-            );
-          })}
-        </>
-      )}
+                  <div className="text-sm opacity-70">
+                    {key === 'investment'
+                      ? (planned > 0 && r >= planned ? 'Meta do mês cumprida 🎉' : `Faltam ${brl(Math.max(planned - r, 0))} para a meta`)
+                      : (over ? `Estourou ${brl(r - planned)}` : `Ainda resta ${brl(Math.max(planned - r, 0))}`)}
+                  </div>
+                </Link>
+              );
+            })}
+          </>
+        )}
 
 
-    </div>
+      </div>
     </main>
   );
 }
