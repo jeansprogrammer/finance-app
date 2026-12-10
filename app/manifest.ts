@@ -9,4 +9,5 @@ export default function manifest(): MetadataRoute.Manifest {
     background_color: '#020617',
     theme_color: '#020617',
   };
+  
 }

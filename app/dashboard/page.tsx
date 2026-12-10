@@ -2,6 +2,9 @@
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { supabase } from '@/lib/supabase';
+import Image from 'next/image';
+
+
 
 type Bucket = 'essential' | 'investment' | 'free';
 
@@ -220,10 +223,10 @@ export default function Dashboard() {
         {/* Navbar (rola com a página; o perfil flutuante fica no BottomNav) */}
         <nav className="flex items-center justify-between">
           <Link href="/dashboard" className="flex items-center gap-2">
-            <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-emerald-500 text-lg font-extrabold text-slate-950 shadow-lg shadow-emerald-500/20">
-              $
-            </span>
-            <span className="text-lg font-bold tracking-tight">Finanças</span>
+            <Link href="/dashboard" className="flex items-center gap-2">
+              <Image src="/logo.png" alt="Finanças" width={40} height={40} className="h-10 w-10 rounded-xl object-contain" priority />
+              <span className="text-lg font-bold tracking-tight">Finanças</span>
+            </Link>
           </Link>
           <Link
             href="/perfil"

@@ -21,12 +21,117 @@ const TITLES: Record<View, string> = {
   privacy: 'Privacidade',
   help: 'Ajuda',
 };
-const FAQ = [
-  ['Como lanço um gasto?', 'Em Lançamentos, toque em “+ Novo”, preencha e salve.'],
-  ['Como funcionam os recorrentes?', 'Cadastre a conta fixa e use “Gerar do mês” para criar os lançamentos.'],
-  ['O que são Essencial, Investimento e Livre?', 'É a divisão da sua renda definida em Minhas metas.'],
-  ['Como acompanho resgates?', 'Em Investimentos, os resgates dos próximos 30 dias aparecem em destaque.'],
+const QUICK_START = [
+  ['🎯', 'Defina sua renda e metas', 'Perfil → Minhas metas. Informe a renda mensal e escolha a divisão.'],
+  ['🏦', 'Cadastre bancos e cartões', 'Perfil → Bancos e cartões, para indicar como cada gasto foi pago.'],
+  ['➕', 'Registre seus lançamentos', 'Use o botão central “Lançar” sempre que gastar ou receber.'],
+  ['🔁', 'Automatize o que se repete', 'Cadastre contas fixas em Recorrentes e gere os lançamentos do mês.'],
+  ['📈', 'Acompanhe investimentos', 'Em Investir, registre valor, data de aplicação e condição de resgate.'],
 ];
+
+const HELP: { id: string; icon: string; title: string; items: [string, string][] }[] = [
+  {
+    id: 'start',
+    icon: '🚀',
+    title: 'Primeiros passos',
+    items: [
+      ['Como o app está organizado?', 'A barra inferior leva às telas principais: Início (resumo do mês), Lançamentos (histórico), Lançar (botão central para registrar rápido), Recorrentes e Investir. O Perfil reúne conta, metas e configurações.'],
+      ['Por onde devo começar?', '1) Defina a renda e a divisão em Minhas metas. 2) Cadastre seus bancos e cartões. 3) Comece a registrar os lançamentos. Em poucos dias o Início já mostra um retrato real do mês.'],
+      ['Preciso lançar tudo na hora?', 'Não, mas quanto mais perto do gasto você registrar, menos esquece. Você pode informar a data do lançamento, inclusive de dias anteriores.'],
+    ],
+  },
+  {
+    id: 'tx',
+    icon: '🧾',
+    title: 'Lançamentos',
+    items: [
+      ['Como lanço um gasto ou uma receita?', 'Toque em “Lançar” (botão central) ou em “+ Novo” na tela Lançamentos. Escolha se é despesa ou receita, informe valor, data, categoria e descrição, e salve.'],
+      ['Como edito um lançamento?', 'Em Lançamentos, toque em “✏️ Editar” no item, ajuste o que precisar e toque em “Atualizar”.'],
+      ['Como excluo um lançamento?', 'Toque em “🗑️ Excluir” no item e confirme no pop-up. A exclusão não pode ser desfeita.'],
+      ['Como vejo outro mês?', 'Use as setas ◀ ▶ do seletor de mês no topo da tela Lançamentos.'],
+      ['Como encontro um lançamento específico?', 'Use o botão de filtros na tela Lançamentos para filtrar por tipo, categoria e outros critérios. Quando há filtro ativo, o app mostra quantos itens aparecem do total.'],
+      ['Posso transformar um lançamento em recorrente?', 'Sim. Ao editar um lançamento, ligue a chave “Tornar recorrente”. Ele passa a ser lançado todo mês, no mesmo dia.'],
+    ],
+  },
+  {
+    id: 'rec',
+    icon: '🔁',
+    title: 'Recorrentes',
+    items: [
+      ['O que são lançamentos recorrentes?', 'São receitas ou despesas que se repetem todo mês, como aluguel, internet, assinaturas e salário.'],
+      ['Como cadastro uma conta fixa?', 'Em Recorrentes, adicione a conta com descrição, valor, tipo (receita ou despesa), forma de pagamento e o dia do mês em que acontece.'],
+      ['Como os lançamentos do mês são criados?', 'Use “Gerar do mês” em Recorrentes. O app cria os lançamentos que ainda não existem naquele mês, sem duplicar os já gerados.'],
+      ['Como altero ou removo uma recorrência?', 'Edite o item para mudar valor ou dia. Para remover, use a opção de excluir e confirme. Lançamentos já gerados continuam no histórico.'],
+    ],
+  },
+  {
+    id: 'inv',
+    icon: '📈',
+    title: 'Investimentos',
+    items: [
+      ['Como registro um investimento?', 'Em Investir, toque em “Lançar” e informe nome, valor aplicado, data da aplicação e condição de resgate (liquidez).'],
+      ['Como acompanho os resgates?', 'Os resgates dos próximos 30 dias aparecem em destaque na tela Investir, para você se planejar.'],
+      ['O que é liquidez?', 'É a facilidade de resgatar o dinheiro. Liquidez diária permite resgatar a qualquer momento; no vencimento, só na data final do título.'],
+      ['Como edito ou excluo um investimento?', 'Toque em “✏️ Editar” para ajustar os dados ou em “🗑️ Excluir” para remover, confirmando no pop-up.'],
+    ],
+  },
+  {
+    id: 'goals',
+    icon: '🎯',
+    title: 'Metas e Início',
+    items: [
+      ['O que são Essencial, Investimento e Livre?', 'É a divisão da sua renda: Essencial cobre contas e necessidades; Investimento é o que você separa para o futuro; Livre é para lazer e gastos pessoais.'],
+      ['Como defino minhas metas?', 'Perfil → Minhas metas. Informe a renda mensal, escolha um modelo pronto (ex.: 50 / 20 / 30) ou ajuste as porcentagens e toque em “Salvar metas”.'],
+      ['O que o Início mostra?', 'Um resumo do mês: receitas, despesas, saldo e o andamento das suas metas. Os dados vêm dos lançamentos.'],
+      ['Os números do Início parecem errados. O que fazer?', 'Confira o mês selecionado e se os lançamentos têm o tipo correto (receita ou despesa). Depois, veja se a renda mensal em Minhas metas está atualizada.'],
+    ],
+  },
+  {
+    id: 'banks',
+    icon: '🏦',
+    title: 'Bancos e cartões',
+    items: [
+      ['Para que serve cadastrar bancos e cartões?', 'Para indicar como cada gasto foi pago e acompanhar seus meios de pagamento em um só lugar.'],
+      ['Como cadastro um cartão?', 'Perfil → Bancos e cartões. Adicione o banco e, depois, o cartão físico ou virtual.'],
+      ['Posso ter cartão físico e virtual?', 'Sim. O app permite cadastrar os dois tipos no mesmo banco.'],
+    ],
+  },
+  {
+    id: 'account',
+    icon: '🔒',
+    title: 'Conta e segurança',
+    items: [
+      ['Como troco minha foto e meu nome?', 'Perfil → Editar perfil. Toque em “Trocar foto” (imagem de até 2 MB) e altere o nome exibido.'],
+      ['Como altero meu e-mail?', 'Perfil → Privacidade → E-mail. Informe o novo e-mail e confirme pelo link enviado a ele. Até confirmar, o e-mail antigo continua valendo.'],
+      ['Como altero minha senha?', 'Perfil → Privacidade → Senha. Informe a senha atual e a nova (mínimo de 6 caracteres).'],
+      ['Esqueci minha senha atual. E agora?', 'Em Privacidade, toque em “Não sei minha senha atual”. Enviaremos um código para o seu e-mail, que você usa para definir a nova senha.'],
+      ['Como saio da conta?', 'Perfil → “Sair da conta” e confirme no pop-up.'],
+    ],
+  },
+  {
+    id: 'prefs',
+    icon: '⚙️',
+    title: 'Notificações e tema',
+    items: [
+      ['Como ativo ou desativo as notificações?', 'Perfil → Notificações, e use o botão de liga/desliga. Com elas ativas, você recebe um lembrete diário após as 20h para registrar seus lançamentos.'],
+      ['As notificações estão bloqueadas. Como libero?', 'O app não consegue reativar sozinho. Abra as configurações do site no navegador, permita as notificações e volte ao app.'],
+      ['Não recebo notificações no iPhone.', 'No iPhone, instale o app na Tela de Início: Compartilhar → Adicionar à Tela de Início. Depois abra por esse ícone e ative em Perfil → Notificações.'],
+      ['Como mudo para o tema claro ou escuro?', 'No Perfil, use a chave de tema. Na primeira vez, o app segue o tema do seu dispositivo; depois, vale a sua escolha.'],
+    ],
+  },
+  {
+    id: 'fix',
+    icon: '🛠️',
+    title: 'Problemas comuns',
+    items: [
+      ['Salvei algo e não apareceu.', 'Verifique o mês selecionado na tela e os filtros ativos. O lançamento pode estar em outro mês ou ser ocultado por um filtro.'],
+      ['Apareceu uma mensagem de erro ao salvar.', 'Confira se preencheu os campos obrigatórios (como valor, data e tipo) e se a conexão com a internet está ativa. Tente de novo em seguida.'],
+      ['A tela está desatualizada.', 'Feche e abra o app ou recarregue a página. Se for o app instalado, feche-o por completo e abra novamente.'],
+    ],
+  },
+];
+
+const norm = (s: string) => s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
 
 const brl = (n: number) => n.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 const card = 'space-y-4 rounded-2xl border border-white/10 bg-slate-900 p-5';
@@ -99,10 +204,16 @@ export default function Perfil() {
   const [light, setLight] = useState(false);
   const { perm, on: notifOn, toggle: toggleNotifications } = useNotifications();
   const [confirmOut, setConfirmOut] = useState(false);
+  const [helpQ, setHelpQ] = useState('');
 
   const f = 100 - e - i;
   const inc = Number(income.replace(',', '.')) || 0;
   const isError = msg.startsWith('Erro');
+  const hq = norm(helpQ.trim());
+  const helpGroups = HELP.map((g) => ({
+    ...g,
+    items: hq ? g.items.filter(([a, b]) => norm(a + ' ' + b).includes(hq)) : g.items,
+  })).filter((g) => g.items.length > 0);
 
   useEffect(() => {
     setLight(document.documentElement.classList.contains('light'));
@@ -139,6 +250,7 @@ export default function Perfil() {
     resetPwdFlow();
     setMsg('');
     setView(v);
+    setHelpQ('');
     window.scrollTo({ top: 0 });
   }
 
@@ -555,14 +667,67 @@ export default function Perfil() {
 
             {/* ===== AJUDA ===== */}
             {view === 'help' && (
-              <section className="space-y-3">
-                {FAQ.map(([q, a]) => (
-                  <div key={q} className="rounded-2xl border border-white/10 bg-slate-900 p-4">
-                    <p className="font-semibold">{q}</p>
-                    <p className="mt-1 text-sm text-slate-400">{a}</p>
+              <>
+                <input
+                  className={input}
+                  type="search"
+                  placeholder="🔍 Buscar na ajuda (ex.: senha, recorrente, cartão)"
+                  value={helpQ}
+                  onChange={(x) => setHelpQ(x.target.value)}
+                />
+
+                {!hq && (
+                  <section className={card}>
+                    <div>
+                      <h2 className="font-semibold">Guia rápido</h2>
+                      <p className="text-xs text-slate-400">Cinco passos para deixar o app pronto para uso.</p>
+                    </div>
+                    <ol className="space-y-3">
+                      {QUICK_START.map(([icon, t, d], n) => (
+                        <li key={t} className="flex items-start gap-3">
+                          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-emerald-500/15 text-lg">
+                            {icon}
+                          </span>
+                          <div className="min-w-0">
+                            <p className="text-sm font-medium">{n + 1}. {t}</p>
+                            <p className="text-xs text-slate-400">{d}</p>
+                          </div>
+                        </li>
+                      ))}
+                    </ol>
+                  </section>
+                )}
+
+                {helpGroups.length === 0 && (
+                  <div className="rounded-2xl border border-dashed border-white/15 p-8 text-center">
+                    <p className="text-3xl">🤔</p>
+                    <p className="mt-2 font-medium">Nada encontrado</p>
+                    <p className="text-sm text-slate-400">Tente outra palavra, como “senha”, “cartão” ou “meta”.</p>
                   </div>
+                )}
+
+                {helpGroups.map((g) => (
+                  <section key={g.id} className="space-y-2">
+                    <h2 className="flex items-center gap-2 px-1 pt-2 text-sm font-semibold text-slate-300">
+                      <span>{g.icon}</span>
+                      {g.title}
+                    </h2>
+                    {g.items.map(([q, a]) => (
+                      <details
+                        key={`${g.id}-${q}-${hq ? 1 : 0}`}
+                        open={!!hq}
+                        className="group overflow-hidden rounded-2xl border border-white/10 bg-slate-900"
+                      >
+                        <summary className="flex cursor-pointer list-none items-center gap-3 px-4 py-3.5 text-sm font-medium transition hover:bg-white/5 [&::-webkit-details-marker]:hidden">
+                          <span className="flex-1">{q}</span>
+                          <span className="text-slate-500 transition group-open:rotate-90">›</span>
+                        </summary>
+                        <p className="border-t border-white/10 px-4 py-3 text-sm leading-relaxed text-slate-400">{a}</p>
+                      </details>
+                    ))}
+                  </section>
                 ))}
-              </section>
+              </>
             )}
           </>
         )}

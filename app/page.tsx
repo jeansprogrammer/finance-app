@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { supabase } from '@/lib/supabase';
+import NextImage from 'next/image';
 
 const input =
   'w-full rounded-xl border border-white/10 bg-white/5 px-4 py-3 text-sm placeholder:text-slate-500 outline-none transition focus:border-emerald-400/60 focus:ring-2 focus:ring-emerald-400/20';
@@ -232,7 +233,14 @@ function Login() {
         className="mx-auto w-full max-w-sm space-y-4 rounded-2xl border border-white/10 bg-slate-900 p-6 shadow-xl shadow-black/20"
       >
         <div className="text-center">
-          <div className="text-4xl">💰</div>
+          <NextImage
+            src="/logo.png"
+            alt="Finanças"
+            width={96}
+            height={96}
+            priority
+            className="mx-auto h-24 w-24 object-contain"
+          />
           <h1 className="mt-2 text-2xl font-bold tracking-tight">
             {step === 'login' ? 'Entrar' : step === 'signup' ? 'Criar conta' : 'Redefinir senha'}
           </h1>
