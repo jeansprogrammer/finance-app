@@ -97,13 +97,14 @@ export default function Perfil() {
   const [msg, setMsg] = useState('');
   const [light, setLight] = useState(false);
   const [notif, setNotif] = useState({ resgates: true, recorrentes: true });
+  const [confirmOut, setConfirmOut] = useState(false);
 
   const f = 100 - e - i;
   const inc = Number(income.replace(',', '.')) || 0;
   const isError = msg.startsWith('Erro');
 
   useEffect(() => {
-    setLight(localStorage.getItem('theme') === 'light');
+    setLight(document.documentElement.classList.contains('light'));
     try {
       const n = localStorage.getItem('notif');
       if (n) setNotif(JSON.parse(n));
@@ -148,6 +149,7 @@ export default function Perfil() {
     setLight(v);
     localStorage.setItem('theme', v ? 'light' : 'dark');
     document.documentElement.classList.toggle('light', v);
+    document.documentElement.style.colorScheme = v ? 'light' : 'dark';
   }
 
   function toggleNotif(k: 'resgates' | 'recorrentes', v: boolean) {
@@ -352,7 +354,7 @@ export default function Perfil() {
                     right={<Toggle on={light} onChange={toggleTheme} name="Alternar tema claro" />}
                   />
                   <Row icon="❓" text="Ajuda" onClick={() => go('help')} />
-                  <Row icon="🚪" text="Sair da conta" onClick={logout} danger />
+                  <Row icon="🚪" text="Sair da conta" onClick={() => setConfirmOut(true)} danger />
                 </section>
               </>
             )}
@@ -567,6 +569,45 @@ export default function Perfil() {
           </>
         )}
       </div>
+      {confirmOut && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/70 px-4 backdrop-blur-sm"
+          onClick={() => setConfirmOut(false)}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="logout-title"
+            onClick={(ev) => ev.stopPropagation()}
+            className="w-full max-w-sm space-y-4 rounded-2xl border border-white/10 bg-slate-900 p-6 text-center shadow-xl shadow-black/30"
+          >
+            <div className="text-4xl">🚪</div>
+            <div>
+              <h2 id="logout-title" className="text-lg font-bold">Sair da conta?</h2>
+              <p className="mt-1 text-sm text-slate-400">
+                Você precisará entrar novamente para acessar suas finanças.
+              </p>
+            </div>
+            <div className="grid grid-cols-2 gap-3">
+              <button
+                type="button"
+                autoFocus
+                onClick={() => setConfirmOut(false)}
+                className="rounded-xl border border-white/10 py-3 text-sm font-medium text-slate-300 transition hover:bg-white/5"
+              >
+                Cancelar
+              </button>
+              <button
+                type="button"
+                onClick={logout}
+                className="rounded-xl bg-red-500 py-3 text-sm font-semibold text-white transition hover:bg-red-400"
+              >
+                Sair
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </main>
   );
 }

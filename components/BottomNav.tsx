@@ -115,7 +115,6 @@ export default function BottomNav() {
 
   return (
     <>
-
       {/* Menu do botão Lançar */}
       {menu && (
         <div className="fixed inset-0 z-[60]">
@@ -164,7 +163,7 @@ export default function BottomNav() {
               type="button"
               onClick={() => setMenu((v) => !v)}
               aria-expanded={menu}
-              className="-mt-6 flex h-16 w-16 flex-col items-center justify-center rounded-full bg-white text-slate-950 shadow-xl shadow-black/40 ring-4 ring-slate-950 transition active:scale-95"
+              className="-mt-6 flex h-16 w-16 flex-col items-center justify-center rounded-full bg-emerald-500 text-white shadow-xl shadow-emerald-500/30 ring-4 ring-slate-950 transition hover:bg-emerald-400 active:scale-95"
             >
               <span className={`text-2xl font-bold leading-none transition-transform ${menu ? 'rotate-45' : ''}`}>+</span>
               <span className="text-[11px] font-bold">Lançar</span>

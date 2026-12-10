@@ -24,3 +24,33 @@ body {
   color: #f1f5f9;
   font-family: Arial, Helvetica, sans-serif;
 }
+
+/* Tema claro: troca a paleta usada pelas classes do Tailwind v4 */
+html.light {
+  --color-slate-950: #f1f5f9; /* fundo da página */
+  --color-slate-900: #ffffff; /* cards */
+  --color-slate-800: #e2e8f0;
+  --color-slate-700: #cbd5e1;
+  --color-slate-600: #94a3b8;
+  --color-slate-500: #64748b;
+  --color-slate-400: #475569;
+  --color-slate-300: #334155;
+  --color-slate-200: #1e293b;
+  --color-slate-100: #0f172a; /* texto principal */
+
+  /* bordas e fundos translúcidos (border-white/10, bg-white/5) viram escuros */
+  --color-white: #0f172a;
+
+  /* cores de destaque com contraste no fundo claro */
+  --color-emerald-500: #059669;
+  --color-emerald-400: #10b981;
+  --color-emerald-300: #047857;
+  --color-blue-300: #1d4ed8;
+  --color-amber-300: #b45309;
+  --color-red-300: #b91c1c;
+}
+
+/* Itens que devem continuar brancos */
+html.light .bg-white { background-color: #ffffff; }
+html.light .text-white,
+html.light .text-slate-950 { color: #ffffff; }
