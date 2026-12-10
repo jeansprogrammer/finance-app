@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { supabase } from '@/lib/supabase';
+import SearchBar, { matches, norm } from '@/components/SearchBar';
 
 type Cat = { id: string | number; name: string; kind?: string; bucket?: string };
 type Rec = {
@@ -64,6 +65,7 @@ export default function Recorrentes() {
   const [sortBy, setSortBy] = useState<'date' | 'amount'>('date');
   const [sortDir, setSortDir] = useState<'desc' | 'asc'>('asc');
   const [filterOpen, setFilterOpen] = useState(false);
+  const [q, setQ] = useState('');
   const [visible, setVisible] = useState(PAGE_SIZE);
   const sentinelRef = useRef<HTMLDivElement | null>(null);
   const [editRec, setEditRec] = useState<Rec | null>(null);
@@ -177,6 +179,7 @@ export default function Recorrentes() {
   }
 
   const filterCatOptions = cats.filter((c) => bucketFilter === 'all' || c.bucket === bucketFilter);
+  const nq = norm(q.trim());
   const filteredAll = recs
     .filter((r) => {
       const c = Array.isArray(r.categories) ? r.categories[0] : r.categories;
@@ -184,6 +187,16 @@ export default function Recorrentes() {
       if (typeFilter === 'expense' && isInc(r)) return false;
       if (bucketFilter !== 'all' && c?.bucket !== bucketFilter) return false;
       if (catFilter !== 'all' && String(r.category_id) !== catFilter) return false;
+      if (!matches(nq, [
+        r.description,
+        c?.name,
+        ALL_PAY[r.payment_method] ?? r.payment_method,
+        isInc(r) ? 'receita' : 'despesa',
+        `dia ${r.day_of_month}`,
+        brl(r.amount_cents / 100),
+        (r.amount_cents / 100).toFixed(2).replace('.', ','),
+        r.active ? '' : 'desativado',
+      ])) return false;
       return true;
     })
     .sort((a, b) => {
@@ -197,7 +210,7 @@ export default function Recorrentes() {
     (catFilter !== 'all' ? 1 : 0) +
     (typeFilter !== 'all' ? 1 : 0) +
     (sortBy !== 'date' || sortDir !== 'asc' ? 1 : 0);
-  const filtering = bucketFilter !== 'all' || catFilter !== 'all' || typeFilter !== 'all';
+  const filtering = bucketFilter !== 'all' || catFilter !== 'all' || typeFilter !== 'all' || nq !== '';
 
   function clearFilters() {
     setBucketFilter('all');
@@ -210,7 +223,7 @@ export default function Recorrentes() {
   // Volta para os primeiros itens ao mudar filtros ou ordenação
   useEffect(() => {
     setVisible(PAGE_SIZE);
-  }, [bucketFilter, catFilter, typeFilter, sortBy, sortDir]);
+  }, [bucketFilter, catFilter, typeFilter, sortBy, sortDir, q]);
 
   // Carrega mais ao chegar no fim da lista
   useEffect(() => {
@@ -301,11 +314,10 @@ export default function Recorrentes() {
         {/* Aviso */}
         {msg && (
           <div
-            className={`rounded-xl border px-4 py-3 text-sm ${
-              isError
+            className={`rounded-xl border px-4 py-3 text-sm ${isError
                 ? 'border-red-400/30 bg-red-500/10 text-red-300'
                 : 'border-emerald-400/30 bg-emerald-500/10 text-emerald-300'
-            }`}
+              }`}
           >
             {msg}
           </div>
@@ -367,13 +379,12 @@ export default function Recorrentes() {
                     setCat('');
                     setPay(k === 'income' ? 'conta_salario' : 'credito');
                   }}
-                  className={`rounded-lg py-2.5 text-sm font-semibold transition ${
-                    kind === k
+                  className={`rounded-lg py-2.5 text-sm font-semibold transition ${kind === k
                       ? k === 'expense'
                         ? 'bg-red-500 text-white'
                         : 'bg-emerald-500 text-slate-950'
                       : 'text-slate-300 hover:bg-white/5'
-                  }`}
+                    }`}
                 >
                   {k === 'expense' ? 'Despesa' : 'Receita'}
                 </button>
@@ -417,9 +428,8 @@ export default function Recorrentes() {
                     key={k}
                     type="button"
                     onClick={() => setPay(k)}
-                    className={`rounded-lg py-2 text-xs font-medium transition sm:text-sm ${
-                      pay === k ? 'bg-emerald-500 text-slate-950' : 'text-slate-300 hover:bg-white/5'
-                    }`}
+                    className={`rounded-lg py-2 text-xs font-medium transition sm:text-sm ${pay === k ? 'bg-emerald-500 text-slate-950' : 'text-slate-300 hover:bg-white/5'
+                      }`}
                   >
                     {v}
                   </button>
@@ -566,9 +576,8 @@ export default function Recorrentes() {
                         setBucketFilter(k);
                         setCatFilter('all');
                       }}
-                      className={`rounded-lg py-2 text-sm font-medium transition ${
-                        bucketFilter === k ? 'bg-emerald-500 text-slate-950' : 'text-slate-300 hover:bg-white/5'
-                      }`}
+                      className={`rounded-lg py-2 text-sm font-medium transition ${bucketFilter === k ? 'bg-emerald-500 text-slate-950' : 'text-slate-300 hover:bg-white/5'
+                        }`}
                     >
                       {v}
                     </button>
@@ -599,9 +608,8 @@ export default function Recorrentes() {
                       key={k}
                       type="button"
                       onClick={() => setTypeFilter(k)}
-                      className={`rounded-lg py-2 text-sm font-medium transition ${
-                        typeFilter === k ? 'bg-emerald-500 text-slate-950' : 'text-slate-300 hover:bg-white/5'
-                      }`}
+                      className={`rounded-lg py-2 text-sm font-medium transition ${typeFilter === k ? 'bg-emerald-500 text-slate-950' : 'text-slate-300 hover:bg-white/5'
+                        }`}
                     >
                       {v}
                     </button>
@@ -617,9 +625,8 @@ export default function Recorrentes() {
                       key={k}
                       type="button"
                       onClick={() => setSortBy(k)}
-                      className={`rounded-lg py-2 text-sm font-medium transition ${
-                        sortBy === k ? 'bg-emerald-500 text-slate-950' : 'text-slate-300 hover:bg-white/5'
-                      }`}
+                      className={`rounded-lg py-2 text-sm font-medium transition ${sortBy === k ? 'bg-emerald-500 text-slate-950' : 'text-slate-300 hover:bg-white/5'
+                        }`}
                     >
                       {v}
                     </button>
@@ -631,9 +638,8 @@ export default function Recorrentes() {
                       key={k}
                       type="button"
                       onClick={() => setSortDir(k)}
-                      className={`rounded-lg py-2 text-sm font-medium transition ${
-                        sortDir === k ? 'bg-emerald-500 text-slate-950' : 'text-slate-300 hover:bg-white/5'
-                      }`}
+                      className={`rounded-lg py-2 text-sm font-medium transition ${sortDir === k ? 'bg-emerald-500 text-slate-950' : 'text-slate-300 hover:bg-white/5'
+                        }`}
                     >
                       {v}
                     </button>
@@ -651,6 +657,8 @@ export default function Recorrentes() {
             </div>
           </div>
         )}
+
+        <SearchBar value={q} onChange={setQ} placeholder="Buscar recorrência, categoria, valor, dia..." />
 
         {filtering && (
           <p className="text-center text-xs text-slate-400">
@@ -672,13 +680,12 @@ export default function Recorrentes() {
                 const st = !r.active
                   ? { text: 'Desativado', cls: 'bg-white/10 text-slate-300' }
                   : done
-                  ? { text: 'Gerado ✅', cls: 'bg-emerald-500/15 text-emerald-300' }
-                  : { text: 'Pendente', cls: 'bg-amber-500/15 text-amber-300' };
+                    ? { text: 'Gerado ✅', cls: 'bg-emerald-500/15 text-emerald-300' }
+                    : { text: 'Pendente', cls: 'bg-amber-500/15 text-amber-300' };
                 return (
                   <article key={r.id}
-                    className={`rounded-2xl border border-white/10 bg-slate-900 p-4 transition hover:border-white/20 ${
-                      r.active ? '' : 'opacity-60'
-                    }`}>
+                    className={`rounded-2xl border border-white/10 bg-slate-900 p-4 transition hover:border-white/20 ${r.active ? '' : 'opacity-60'
+                      }`}>
                     <div className="flex items-start gap-3">
                       <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-emerald-500/15 text-sm font-bold text-emerald-300">
                         {pad(r.day_of_month)}
@@ -701,30 +708,30 @@ export default function Recorrentes() {
                         </div>
 
                         <div className="mt-3 flex items-center justify-between gap-3 text-xs">
-                              <div className="flex items-center gap-4">
-                                <button onClick={() => openEdit(r)} className="text-slate-300 hover:text-white">
-                                  ✏️ Editar
-                                </button>
-                                <button onClick={() => setDelRec(r)} className="text-red-300 hover:text-red-200">
-                                  🗑️ Remover
-                                </button>
-                              </div>
-                              <div className="flex items-center gap-2 text-slate-300">
-                                <span>{r.active ? 'Recorrente' : 'Não recorrente'}</span>
-                                <button
-                                  type="button"
-                                  role="switch"
-                                  aria-checked={r.active}
-                                  aria-label="Recorrente"
-                                  onClick={() => toggle(r)}
-                                  className={`relative h-6 w-11 shrink-0 rounded-full transition ${r.active ? 'bg-emerald-500' : 'bg-white/15'}`}
-                                >
-                                  <span
-                                    className={`absolute top-0.5 h-5 w-5 rounded-full bg-white transition-all ${r.active ? 'left-[22px]' : 'left-0.5'}`}
-                                  />
-                                </button>
-                              </div>
-                            </div>
+                          <div className="flex items-center gap-4">
+                            <button onClick={() => openEdit(r)} className="text-slate-300 hover:text-white">
+                              ✏️ Editar
+                            </button>
+                            <button onClick={() => setDelRec(r)} className="text-red-300 hover:text-red-200">
+                              🗑️ Remover
+                            </button>
+                          </div>
+                          <div className="flex items-center gap-2 text-slate-300">
+                            <span>{r.active ? 'Recorrente' : 'Não recorrente'}</span>
+                            <button
+                              type="button"
+                              role="switch"
+                              aria-checked={r.active}
+                              aria-label="Recorrente"
+                              onClick={() => toggle(r)}
+                              className={`relative h-6 w-11 shrink-0 rounded-full transition ${r.active ? 'bg-emerald-500' : 'bg-white/15'}`}
+                            >
+                              <span
+                                className={`absolute top-0.5 h-5 w-5 rounded-full bg-white transition-all ${r.active ? 'left-[22px]' : 'left-0.5'}`}
+                              />
+                            </button>
+                          </div>
+                        </div>
                       </div>
                     </div>
                   </article>

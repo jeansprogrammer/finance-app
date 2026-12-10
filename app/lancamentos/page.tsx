@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { supabase } from '@/lib/supabase';
+import SearchBar, { matches, norm } from '@/components/SearchBar';
 
 // ===== Ajuste aqui os nomes reais das colunas =====
 const COL = { amount: 'amount_cents', date: 'date', desc: 'description' as string | null, cat: 'category_id' };
@@ -80,6 +81,7 @@ export default function Lancamentos() {
   const [sortBy, setSortBy] = useState<'date' | 'amount'>('date');
   const [sortDir, setSortDir] = useState<'desc' | 'asc'>('desc');
   const [filterOpen, setFilterOpen] = useState(false);
+  const [q, setQ] = useState('');
   const PAGE_SIZE = 10;
   const [visible, setVisible] = useState(PAGE_SIZE);
   const sentinelRef = useRef<HTMLDivElement | null>(null);
@@ -88,6 +90,15 @@ export default function Lancamentos() {
   const router = useRouter();
   const DRAFT_KEY = 'draft:lancamento';
   const pendingBanks = useRef<string[] | null>(null);
+
+  // Ativa o filtro vindo do Dashboard (?bucket=essential | free)
+  useEffect(() => {
+    const b = new URLSearchParams(window.location.search).get('bucket');
+    if (b === 'essential' || b === 'free') {
+      setBucketFilter(b);
+      setCatFilter('all');
+    }
+  }, []);
 
   function goAddBank() {
     sessionStorage.setItem(
@@ -168,7 +179,7 @@ export default function Lancamentos() {
       if (d.month) setMonth(new Date(d.month));
       pendingBanks.current = d.banksBefore ?? [];
       setOpen(true);
-    } catch {}
+    } catch { }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -332,6 +343,7 @@ export default function Lancamentos() {
   const balance = incomes - expenses;
 
   const catOptions = cats.filter((c) => bucketFilter === 'all' || c.bucket === bucketFilter);
+  const nq = norm(q.trim());
   const filteredAll = txs
     .filter((t) => {
       const c = Array.isArray(t.categories) ? t.categories[0] : t.categories;
@@ -339,6 +351,16 @@ export default function Lancamentos() {
       if (typeFilter === 'expense' && t.type === 'income') return false;
       if (bucketFilter !== 'all' && c?.bucket !== bucketFilter) return false;
       if (catFilter !== 'all' && String(t[COL.cat]) !== catFilter) return false;
+      if (!matches(nq, [
+        COL.desc ? t[COL.desc] : '',
+        c?.name,
+        banks.find((b) => String(b.id) === String(t[BANK.fk]))?.[BANK.nameCol],
+        PAY_LABEL[t.payment_method] ?? PAY_EXTRA[t.payment_method] ?? t.payment_method,
+        t.type === 'income' ? 'receita' : 'despesa',
+        brl((Number(t[COL.amount]) || 0) / 100),
+        ((Number(t[COL.amount]) || 0) / 100).toFixed(2).replace('.', ','),
+        String(t[COL.date]).split('-').reverse().join('/'),
+      ])) return false;
       return true;
     })
     .sort((a, b) => {
@@ -354,7 +376,7 @@ export default function Lancamentos() {
     (catFilter !== 'all' ? 1 : 0) +
     (typeFilter !== 'all' ? 1 : 0) +
     (sortBy !== 'date' || sortDir !== 'desc' ? 1 : 0);
-  const filtering = bucketFilter !== 'all' || catFilter !== 'all' || typeFilter !== 'all';
+  const filtering = bucketFilter !== 'all' || catFilter !== 'all' || typeFilter !== 'all' || nq !== '';
 
   function clearFilters() {
     setBucketFilter('all');
@@ -367,7 +389,7 @@ export default function Lancamentos() {
   // Volta para os 10 primeiros ao mudar mês, filtros ou ordenação
   useEffect(() => {
     setVisible(PAGE_SIZE);
-  }, [month, bucketFilter, catFilter, typeFilter, sortBy, sortDir]);
+  }, [month, bucketFilter, catFilter, typeFilter, sortBy, sortDir, q]);
 
   // Carrega mais 10 ao chegar no fim da lista
   useEffect(() => {
@@ -451,11 +473,10 @@ export default function Lancamentos() {
         {/* Aviso */}
         {msg && (
           <div
-            className={`rounded-xl border px-4 py-3 text-sm ${
-              isError
+            className={`rounded-xl border px-4 py-3 text-sm ${isError
                 ? 'border-red-400/30 bg-red-500/10 text-red-300'
                 : 'border-emerald-400/30 bg-emerald-500/10 text-emerald-300'
-            }`}
+              }`}
           >
             {msg}
           </div>
@@ -467,174 +488,172 @@ export default function Lancamentos() {
             className="fixed inset-0 z-[60] flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm"
             onClick={reset}
           >
-          <form
-            onSubmit={save}
-            onClick={(e) => e.stopPropagation()}
-            className="max-h-[90vh] w-full max-w-md space-y-4 overflow-y-auto overflow-x-hidden rounded-2xl border border-white/10 bg-slate-900 p-5 shadow-2xl"
-          >
-            <div className="flex items-center gap-3">
-              <span
-                className={`flex h-10 w-10 items-center justify-center rounded-full text-lg ${
-                  isIncome ? 'bg-emerald-500/15 text-emerald-300' : 'bg-red-500/15 text-red-300'
-                }`}
-              >
-                {isIncome ? '💵' : '💸'}
-              </span>
-              <h2 className="text-lg font-bold">
-                {editing !== null ? (isIncome ? 'Editar receita' : 'Editar despesa') : 'Novo lançamento'}
-              </h2>
-            </div>
-
-            {isError && (
-              <div className="rounded-xl border border-red-400/30 bg-red-500/10 px-4 py-3 text-sm text-red-300">
-                {msg}
-              </div>
-            )}
-
-            {COL.desc && (
-              <div>
-                <span className={label}>Descrição</span>
-                <input placeholder={isIncome ? 'Ex.: Salário' : 'Ex.: Mercado'} value={desc}
-                  onChange={(e) => setDesc(e.target.value)} className={input} />
-              </div>
-            )}
-
-            <div className="grid grid-cols-2 gap-3 [&>*]:min-w-0">
-              <div>
-                <span className={label}>Valor (R$)</span>
-                <input placeholder="0,00" inputMode="decimal" value={amount}
-                  onChange={(e) => setAmount(e.target.value)} className={input} />
-              </div>
-              <div>
-                <span className={label}>Data</span>
-                <input type="date" value={date}
-                  onChange={(e) => setDate(e.target.value)}
-                  className={input + ' min-h-[50px] [&::-webkit-date-and-time-value]:text-left'} />
-              </div>
-            </div>
-
-            <div>
-              <span className={label}>Categoria</span>
-              <select value={cat} onChange={(e) => setCat(e.target.value)} className={select}>
-                <option value="" className="text-black">Selecione...</option>
-                {formCats.map((c) => (
-                  <option key={c.id} value={String(c.id)} className="text-black">
-                    {c.name}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            <div>
-              <span className={label}>Banco</span>
-              <select
-                value={bank}
-                onChange={(e) => {
-                  if (e.target.value === '__new__') return goAddBank();
-                  setBank(e.target.value);
-                  setCard('');
-                }}
-                className={select}
-              >
-                <option value="" className="text-black">Selecione...</option>
-                {banks.map((b) => (
-                  <option key={b.id} value={String(b.id)} className="text-black">
-                    {b[BANK.nameCol]}
-                  </option>
-                ))}
-                <option value="__new__" className="text-black">＋ Adicionar banco</option>
-              </select>
-              {banks.length === 0 && (
-                <button type="button" onClick={goAddBank} className="mt-1 block text-xs text-emerald-300 hover:underline">
-                  Nenhum banco cadastrado — cadastrar agora
-                </button>
-              )}
-            </div>
-
-            <div>
-              <span className={label}>Pagamento</span>
-              <div className={`grid ${isIncome ? 'grid-cols-3' : 'grid-cols-4'} gap-2 rounded-xl bg-white/5 p-1`}>
-                {Object.entries(payOptions).map(([k, v]) => (
-                  <button
-                    key={k}
-                    type="button"
-                    onClick={() => {
-                      setPay(k);
-                      if (k !== 'credito') setCard('');
-                    }}
-                    className={`rounded-lg py-2 text-xs font-medium transition sm:text-sm ${
-                      pay === k ? 'bg-emerald-500 text-slate-950' : 'text-slate-300 hover:bg-white/5'
+            <form
+              onSubmit={save}
+              onClick={(e) => e.stopPropagation()}
+              className="max-h-[90vh] w-full max-w-md space-y-4 overflow-y-auto overflow-x-hidden rounded-2xl border border-white/10 bg-slate-900 p-5 shadow-2xl"
+            >
+              <div className="flex items-center gap-3">
+                <span
+                  className={`flex h-10 w-10 items-center justify-center rounded-full text-lg ${isIncome ? 'bg-emerald-500/15 text-emerald-300' : 'bg-red-500/15 text-red-300'
                     }`}
-                  >
-                    {v}
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            {!isIncome && pay === 'credito' && (
-              <div>
-                <span className={label}>Cartão</span>
-                <select
-                  value={card}
-                  onChange={(e) => setCard(e.target.value)}
-                  disabled={!bank}
-                  className={select}
                 >
-                  <option value="" className="text-black">
-                    {bank ? 'Selecione...' : 'Escolha o banco primeiro'}
-                  </option>
-                  {bankCards.map((c) => (
+                  {isIncome ? '💵' : '💸'}
+                </span>
+                <h2 className="text-lg font-bold">
+                  {editing !== null ? (isIncome ? 'Editar receita' : 'Editar despesa') : 'Novo lançamento'}
+                </h2>
+              </div>
+
+              {isError && (
+                <div className="rounded-xl border border-red-400/30 bg-red-500/10 px-4 py-3 text-sm text-red-300">
+                  {msg}
+                </div>
+              )}
+
+              {COL.desc && (
+                <div>
+                  <span className={label}>Descrição</span>
+                  <input placeholder={isIncome ? 'Ex.: Salário' : 'Ex.: Mercado'} value={desc}
+                    onChange={(e) => setDesc(e.target.value)} className={input} />
+                </div>
+              )}
+
+              <div className="grid grid-cols-2 gap-3 [&>*]:min-w-0">
+                <div>
+                  <span className={label}>Valor (R$)</span>
+                  <input placeholder="0,00" inputMode="decimal" value={amount}
+                    onChange={(e) => setAmount(e.target.value)} className={input} />
+                </div>
+                <div>
+                  <span className={label}>Data</span>
+                  <input type="date" value={date}
+                    onChange={(e) => setDate(e.target.value)}
+                    className={input + ' min-h-[50px] [&::-webkit-date-and-time-value]:text-left'} />
+                </div>
+              </div>
+
+              <div>
+                <span className={label}>Categoria</span>
+                <select value={cat} onChange={(e) => setCat(e.target.value)} className={select}>
+                  <option value="" className="text-black">Selecione...</option>
+                  {formCats.map((c) => (
                     <option key={c.id} value={String(c.id)} className="text-black">
-                      {isVirtual(c) ? '↳ ' : ''}{c[CARD.nameCol]} •••• {c[CARD.last4Col]}{isVirtual(c) ? ' (virtual)' : ''}
+                      {c.name}
                     </option>
                   ))}
                 </select>
-                {bank && bankCards.length === 0 && (
-                  <p className="mt-1 text-xs text-amber-300">Este banco não tem cartões cadastrados.</p>
-                )}
-                {isVirtual(selectedCard) && (
-                  <p className="mt-1 text-xs text-sky-300">
-                    Cartão virtual: o gasto usa o limite de {parentOf(selectedCard!)?.[CARD.nameCol] ?? 'o cartão principal'}.
-                  </p>
+              </div>
+
+              <div>
+                <span className={label}>Banco</span>
+                <select
+                  value={bank}
+                  onChange={(e) => {
+                    if (e.target.value === '__new__') return goAddBank();
+                    setBank(e.target.value);
+                    setCard('');
+                  }}
+                  className={select}
+                >
+                  <option value="" className="text-black">Selecione...</option>
+                  {banks.map((b) => (
+                    <option key={b.id} value={String(b.id)} className="text-black">
+                      {b[BANK.nameCol]}
+                    </option>
+                  ))}
+                  <option value="__new__" className="text-black">＋ Adicionar banco</option>
+                </select>
+                {banks.length === 0 && (
+                  <button type="button" onClick={goAddBank} className="mt-1 block text-xs text-emerald-300 hover:underline">
+                    Nenhum banco cadastrado — cadastrar agora
+                  </button>
                 )}
               </div>
-            )}
 
-            {editing !== null && (
-              <div className="flex items-center justify-between gap-3 rounded-xl bg-white/5 p-3">
-                <div>
-                  <span className="text-sm font-medium">{isIncome ? 'Receita recorrente' : 'Despesa recorrente'}</span>
-                  <p className="text-xs text-slate-400">
-                    Será lançada todo dia {Number(date.slice(8, 10)) || '—'} de cada mês. Gerencie em Recorrentes.
-                  </p>
+              <div>
+                <span className={label}>Pagamento</span>
+                <div className={`grid ${isIncome ? 'grid-cols-3' : 'grid-cols-4'} gap-2 rounded-xl bg-white/5 p-1`}>
+                  {Object.entries(payOptions).map(([k, v]) => (
+                    <button
+                      key={k}
+                      type="button"
+                      onClick={() => {
+                        setPay(k);
+                        if (k !== 'credito') setCard('');
+                      }}
+                      className={`rounded-lg py-2 text-xs font-medium transition sm:text-sm ${pay === k ? 'bg-emerald-500 text-slate-950' : 'text-slate-300 hover:bg-white/5'
+                        }`}
+                    >
+                      {v}
+                    </button>
+                  ))}
                 </div>
-                <button
-                  type="button"
-                  role="switch"
-                  aria-checked={recurring}
-                  aria-label="Tornar recorrente"
-                  onClick={() => setRecurring((v) => !v)}
-                  className={`relative h-6 w-11 shrink-0 rounded-full transition ${recurring ? 'bg-emerald-500' : 'bg-white/15'}`}
-                >
-                  <span
-                    className={`absolute top-0.5 h-5 w-5 rounded-full bg-white transition-all ${recurring ? 'left-[22px]' : 'left-0.5'}`}
-                  />
+              </div>
+
+              {!isIncome && pay === 'credito' && (
+                <div>
+                  <span className={label}>Cartão</span>
+                  <select
+                    value={card}
+                    onChange={(e) => setCard(e.target.value)}
+                    disabled={!bank}
+                    className={select}
+                  >
+                    <option value="" className="text-black">
+                      {bank ? 'Selecione...' : 'Escolha o banco primeiro'}
+                    </option>
+                    {bankCards.map((c) => (
+                      <option key={c.id} value={String(c.id)} className="text-black">
+                        {isVirtual(c) ? '↳ ' : ''}{c[CARD.nameCol]} •••• {c[CARD.last4Col]}{isVirtual(c) ? ' (virtual)' : ''}
+                      </option>
+                    ))}
+                  </select>
+                  {bank && bankCards.length === 0 && (
+                    <p className="mt-1 text-xs text-amber-300">Este banco não tem cartões cadastrados.</p>
+                  )}
+                  {isVirtual(selectedCard) && (
+                    <p className="mt-1 text-xs text-sky-300">
+                      Cartão virtual: o gasto usa o limite de {parentOf(selectedCard!)?.[CARD.nameCol] ?? 'o cartão principal'}.
+                    </p>
+                  )}
+                </div>
+              )}
+
+              {editing !== null && (
+                <div className="flex items-center justify-between gap-3 rounded-xl bg-white/5 p-3">
+                  <div>
+                    <span className="text-sm font-medium">{isIncome ? 'Receita recorrente' : 'Despesa recorrente'}</span>
+                    <p className="text-xs text-slate-400">
+                      Será lançada todo dia {Number(date.slice(8, 10)) || '—'} de cada mês. Gerencie em Recorrentes.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={recurring}
+                    aria-label="Tornar recorrente"
+                    onClick={() => setRecurring((v) => !v)}
+                    className={`relative h-6 w-11 shrink-0 rounded-full transition ${recurring ? 'bg-emerald-500' : 'bg-white/15'}`}
+                  >
+                    <span
+                      className={`absolute top-0.5 h-5 w-5 rounded-full bg-white transition-all ${recurring ? 'left-[22px]' : 'left-0.5'}`}
+                    />
+                  </button>
+                </div>
+              )}
+
+              <div className="flex gap-2 pt-1">
+                <button type="submit"
+                  className="flex-1 rounded-xl bg-emerald-500 py-3 text-sm font-semibold text-slate-950 transition hover:bg-emerald-400">
+                  {editing !== null ? 'Atualizar' : 'Adicionar'}
+                </button>
+                <button type="button" onClick={reset}
+                  className="rounded-xl border border-white/10 px-5 text-sm text-slate-300 transition hover:bg-white/5">
+                  Cancelar
                 </button>
               </div>
-            )}
-
-            <div className="flex gap-2 pt-1">
-              <button type="submit"
-                className="flex-1 rounded-xl bg-emerald-500 py-3 text-sm font-semibold text-slate-950 transition hover:bg-emerald-400">
-                {editing !== null ? 'Atualizar' : 'Adicionar'}
-              </button>
-              <button type="button" onClick={reset}
-                className="rounded-xl border border-white/10 px-5 text-sm text-slate-300 transition hover:bg-white/5">
-                Cancelar
-              </button>
-            </div>
-          </form>
+            </form>
           </div>
         )}
 
@@ -705,6 +724,8 @@ export default function Lancamentos() {
             className="h-9 w-9 rounded-full hover:bg-white/10">▶</button>
         </div>
 
+        <SearchBar value={q} onChange={setQ} placeholder="Buscar lançamento, categoria, banco, valor..." />
+
         {/* Filtros */}
         {filtering && (
           <p className="text-center text-xs text-slate-400">
@@ -741,9 +762,8 @@ export default function Lancamentos() {
                         setBucketFilter(k);
                         setCatFilter('all');
                       }}
-                      className={`rounded-lg py-2 text-sm font-medium transition ${
-                        bucketFilter === k ? 'bg-emerald-500 text-slate-950' : 'text-slate-300 hover:bg-white/5'
-                      }`}
+                      className={`rounded-lg py-2 text-sm font-medium transition ${bucketFilter === k ? 'bg-emerald-500 text-slate-950' : 'text-slate-300 hover:bg-white/5'
+                        }`}
                     >
                       {v}
                     </button>
@@ -774,9 +794,8 @@ export default function Lancamentos() {
                       key={k}
                       type="button"
                       onClick={() => setTypeFilter(k)}
-                      className={`rounded-lg py-2 text-sm font-medium transition ${
-                        typeFilter === k ? 'bg-emerald-500 text-slate-950' : 'text-slate-300 hover:bg-white/5'
-                      }`}
+                      className={`rounded-lg py-2 text-sm font-medium transition ${typeFilter === k ? 'bg-emerald-500 text-slate-950' : 'text-slate-300 hover:bg-white/5'
+                        }`}
                     >
                       {v}
                     </button>
@@ -792,9 +811,8 @@ export default function Lancamentos() {
                       key={k}
                       type="button"
                       onClick={() => setSortBy(k)}
-                      className={`rounded-lg py-2 text-sm font-medium transition ${
-                        sortBy === k ? 'bg-emerald-500 text-slate-950' : 'text-slate-300 hover:bg-white/5'
-                      }`}
+                      className={`rounded-lg py-2 text-sm font-medium transition ${sortBy === k ? 'bg-emerald-500 text-slate-950' : 'text-slate-300 hover:bg-white/5'
+                        }`}
                     >
                       {v}
                     </button>
@@ -806,9 +824,8 @@ export default function Lancamentos() {
                       key={k}
                       type="button"
                       onClick={() => setSortDir(k)}
-                      className={`rounded-lg py-2 text-sm font-medium transition ${
-                        sortDir === k ? 'bg-emerald-500 text-slate-950' : 'text-slate-300 hover:bg-white/5'
-                      }`}
+                      className={`rounded-lg py-2 text-sm font-medium transition ${sortDir === k ? 'bg-emerald-500 text-slate-950' : 'text-slate-300 hover:bg-white/5'
+                        }`}
                     >
                       {v}
                     </button>
@@ -867,9 +884,8 @@ export default function Lancamentos() {
                     className="rounded-2xl border border-white/10 bg-slate-900 p-4 transition hover:border-white/20">
                     <div className="flex items-start gap-3">
                       <div
-                        className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full font-bold ${
-                          isIncome ? 'bg-emerald-500/15 text-emerald-300' : 'bg-white/10 text-slate-300'
-                        }`}
+                        className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full font-bold ${isIncome ? 'bg-emerald-500/15 text-emerald-300' : 'bg-white/10 text-slate-300'
+                          }`}
                       >
                         {isIncome ? '↑' : String(title).charAt(0).toUpperCase()}
                       </div>
