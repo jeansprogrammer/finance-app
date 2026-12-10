@@ -86,6 +86,11 @@ export default function Perfil() {
   const [newEmail, setNewEmail] = useState('');
   const [pwd, setPwd] = useState('');
   const [pwd2, setPwd2] = useState('');
+  const [oldPwd, setOldPwd] = useState('');
+  const [forgot, setForgot] = useState(false);
+  const [codeSent, setCodeSent] = useState(false);
+  const [code, setCode] = useState('');
+  const [busy, setBusy] = useState(false);
   const [income, setIncome] = useState('');
   const [e, setE] = useState(50);
   const [i, setI] = useState(20);
@@ -133,6 +138,7 @@ export default function Perfil() {
   }, [msg]);
 
   function go(v: View) {
+    resetPwdFlow();
     setMsg('');
     setView(v);
     window.scrollTo({ top: 0 });
@@ -187,13 +193,47 @@ export default function Perfil() {
     setMsg('Enviamos um link de confirmação para o novo e-mail ✅');
   }
 
-  async function savePassword() {
-    if (pwd.length < 6) return setMsg('Erro: a senha precisa ter ao menos 6 caracteres.');
-    if (pwd !== pwd2) return setMsg('Erro: as senhas não conferem.');
-    const { error } = await supabase.auth.updateUser({ password: pwd });
-    if (error) return setMsg('Erro: ' + error.message);
+  function resetPwdFlow() {
+    setOldPwd('');
     setPwd('');
     setPwd2('');
+    setCode('');
+    setForgot(false);
+    setCodeSent(false);
+  }
+
+  async function sendCode() {
+    setBusy(true);
+    const { error } = await supabase.auth.reauthenticate();
+    setBusy(false);
+    if (error) return setMsg('Erro: ' + error.message);
+    setCodeSent(true);
+    setMsg('Enviamos um código para ' + email + ' ✅');
+  }
+
+  async function savePassword() {
+    if (forgot) {
+      if (!code.trim()) return setMsg('Erro: informe o código recebido por e-mail.');
+    } else if (!oldPwd) {
+      return setMsg('Erro: informe a senha atual.');
+    }
+    if (pwd.length < 6) return setMsg('Erro: a senha precisa ter ao menos 6 caracteres.');
+    if (pwd !== pwd2) return setMsg('Erro: as senhas não conferem.');
+
+    setBusy(true);
+    if (!forgot) {
+      const { error } = await supabase.auth.signInWithPassword({ email, password: oldPwd });
+      if (error) {
+        setBusy(false);
+        return setMsg('Erro: senha atual incorreta.');
+      }
+    }
+    const { error } = await supabase.auth.updateUser(
+      forgot ? { password: pwd, nonce: code.trim() } : { password: pwd }
+    );
+    setBusy(false);
+    if (error) return setMsg('Erro: ' + (forgot ? 'código inválido ou expirado.' : error.message));
+    resetPwdFlow();
     setMsg('Senha alterada ✅');
   }
 
@@ -265,13 +305,7 @@ export default function Perfil() {
               <>
                 {/* Identidade */}
                 <section className="flex flex-col items-center gap-3 rounded-2xl border border-white/10 bg-gradient-to-br from-slate-900 to-slate-900/40 p-6 text-center">
-                  <button
-                    type="button"
-                    onClick={() => fileRef.current?.click()}
-                    disabled={uploading}
-                    aria-label="Trocar foto"
-                    className="relative h-24 w-24 rounded-full"
-                  >
+                  <div className="relative h-24 w-24 rounded-full">
                     <span className="block h-full w-full overflow-hidden rounded-full border border-white/10 bg-emerald-500/15">
                       {avatar ? (
                         // eslint-disable-next-line @next/next/no-img-element
@@ -282,10 +316,7 @@ export default function Perfil() {
                         </span>
                       )}
                     </span>
-                    <span className="absolute -bottom-1 -right-1 flex h-8 w-8 items-center justify-center rounded-full border-2 border-slate-900 bg-emerald-500 text-sm">
-                      {uploading ? '…' : '📷'}
-                    </span>
-                  </button>
+                  </div>
                   <div className="min-w-0">
                     <p className="truncate text-xl font-bold">{name || 'Sem nome'}</p>
                     <p className="truncate text-sm text-slate-400">{email}</p>
@@ -312,7 +343,7 @@ export default function Perfil() {
 
                 {/* Configurações e conta */}
                 <section className="divide-y divide-white/10 overflow-hidden rounded-2xl border border-white/10 bg-slate-900">
-                  <Row icon="🏦" text="Bancos e cartões" onClick={() => router.push('/perfil/bancos')} />
+                  <Row icon="🏦" text="Bancos e cartões (físico e virtual)" onClick={() => router.push('/perfil/bancos')} />
                   <Row icon="🔔" text="Notificações" onClick={() => go('notif')} />
                   <Row icon="🔒" text="Privacidade" onClick={() => go('privacy')} />
                   <Row
@@ -449,6 +480,58 @@ export default function Perfil() {
 
                 <section className={card}>
                   <h2 className="font-semibold">Senha</h2>
+
+                  {!forgot ? (
+                    <div>
+                      <span className={label}>Senha atual</span>
+                      <input className={input} type="password" autoComplete="current-password"
+                        value={oldPwd} onChange={(x) => setOldPwd(x.target.value)} />
+                      <button
+                        type="button"
+                        onClick={() => { setForgot(true); setMsg(''); }}
+                        className="mt-1 text-xs text-emerald-300 hover:underline"
+                      >
+                        Não sei minha senha atual
+                      </button>
+                    </div>
+                  ) : (
+                    <>
+                      {!codeSent ? (
+                        <>
+                          <p className="text-xs text-slate-400">
+                            Enviaremos um código de confirmação para {email}.
+                          </p>
+                          <button onClick={sendCode} disabled={busy} className={btn}>
+                            {busy ? 'Enviando...' : 'Enviar código'}
+                          </button>
+                        </>
+                      ) : (
+                        <div>
+                          <span className={label}>Código recebido por e-mail</span>
+                          <input className={input} inputMode="numeric" autoComplete="one-time-code"
+                            placeholder="Código" value={code} onChange={(x) => setCode(x.target.value)} />
+                          <button
+                            type="button"
+                            onClick={sendCode}
+                            disabled={busy}
+                            className="mt-1 text-xs text-emerald-300 hover:underline"
+                          >
+                            Reenviar código
+                          </button>
+                        </div>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => { setForgot(false); setCodeSent(false); setCode(''); setMsg(''); }}
+                        className="block text-xs text-slate-400 hover:text-slate-200"
+                      >
+                        ← Lembrei a senha atual
+                      </button>
+                    </>
+                  )}
+
+                  {(!forgot || codeSent) && (
+                  <>
                   <div className="grid grid-cols-2 gap-3">
                     <div>
                       <span className={label}>Nova senha</span>
@@ -461,7 +544,11 @@ export default function Perfil() {
                         value={pwd2} onChange={(x) => setPwd2(x.target.value)} />
                     </div>
                   </div>
-                  <button onClick={savePassword} className={btn}>Alterar senha</button>
+                  <button onClick={savePassword} disabled={busy} className={btn}>
+                    {busy ? 'Salvando...' : 'Alterar senha'}
+                  </button>
+                  </>
+                  )}
                 </section>
               </>
             )}

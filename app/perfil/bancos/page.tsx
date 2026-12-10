@@ -5,8 +5,8 @@ import { useRouter } from 'next/navigation';
 import { supabase } from '@/lib/supabase';
 
 type Bank = { id: string; name: string; purpose: string | null; pix_key: string | null };
-type DbCard = { id: string; bank_id: string; name_on_card: string; last4: string; expiry: string; limit_cents: number };
-type Draft = { id?: string; name_on_card: string; last4: string; expiry: string; limit: string };
+type DbCard = { id: string; bank_id: string; name_on_card: string; last4: string; expiry: string; limit_cents: number; parent_card_id: string | null };
+type Draft = { id?: string; key: string; virtual: boolean; parentKey: string; name_on_card: string; last4: string; expiry: string; limit: string };
 type Form = { id?: string; name: string; purpose: string; pix: string; cards: Draft[] };
 
 const FIELD =
@@ -17,7 +17,15 @@ const fmtExp = (v: string) => {
   const d = v.replace(/\D/g, '').slice(0, 4);
   return d.length > 2 ? `${d.slice(0, 2)}/${d.slice(2)}` : d;
 };
-const emptyCard = (): Draft => ({ name_on_card: '', last4: '', expiry: '', limit: '' });
+const emptyCard = (virtual = false, parentKey = ''): Draft => ({
+  key: Math.random().toString(36).slice(2),
+  virtual,
+  parentKey,
+  name_on_card: '',
+  last4: '',
+  expiry: '',
+  limit: '',
+});
 
 export default function BancosPage() {
   const [banks, setBanks] = useState<Bank[]>([]);
@@ -37,7 +45,7 @@ export default function BancosPage() {
     const start = `${n.getFullYear()}-${String(n.getMonth() + 1).padStart(2, '0')}-01`;
     const [b, c, t] = await Promise.all([
       supabase.from('banks').select('id, name, purpose, pix_key').order('name'),
-      supabase.from('cards').select('id, bank_id, name_on_card, last4, expiry, limit_cents').order('created_at'),
+      supabase.from('cards').select('id, bank_id, name_on_card, last4, expiry, limit_cents, parent_card_id').order('created_at'),
       supabase
         .from('transactions')
         .select('card_id, amount_cents')
@@ -87,7 +95,10 @@ export default function BancosPage() {
                 name_on_card: c.name_on_card,
                 last4: c.last4,
                 expiry: c.expiry,
-                limit: (c.limit_cents / 100).toFixed(2).replace('.', ','),
+                limit: c.parent_card_id ? '' : (c.limit_cents / 100).toFixed(2).replace('.', ','),
+                key: c.id,
+                virtual: !!c.parent_card_id,
+                parentKey: c.parent_card_id ?? '',
               })),
           }
         : { name: '', purpose: '', pix: '', cards: [] },
@@ -106,6 +117,19 @@ export default function BancosPage() {
   const setCard = (i: number, patch: Partial<Draft>) =>
     setForm((f) => f && { ...f, cards: f.cards.map((c, k) => (k === i ? { ...c, ...patch } : c)) });
 
+  function setKind(i: number, virtual: boolean) {
+    setForm((f) => {
+      if (!f || f.cards[i].virtual === virtual) return f;
+      const parent = f.cards.find((p, k) => k !== i && !p.virtual);
+      return {
+        ...f,
+        cards: f.cards.map((c, k) =>
+          k === i ? { ...c, virtual, parentKey: virtual ? parent?.key ?? '' : '', limit: virtual ? '' : c.limit } : c,
+        ),
+      };
+    });
+  }
+
   async function save(e: React.FormEvent) {
     e.preventDefault();
     if (!form) return;
@@ -114,6 +138,12 @@ export default function BancosPage() {
       if (!c.name_on_card.trim()) return setMsg('Informe o nome no cartão.');
       if (!/^\d{4}$/.test(c.last4)) return setMsg('Informe os 4 últimos dígitos do cartão.');
       if (!/^(0[1-9]|1[0-2])\/\d{2}$/.test(c.expiry)) return setMsg('Validade no formato MM/AA.');
+      if (c.virtual) {
+        if (!form.cards.some((p) => !p.virtual && p.key === c.parentKey)) {
+          return setMsg('Escolha o cartão principal do cartão virtual.');
+        }
+        continue;
+      }
       const l = Number(c.limit.replace(',', '.'));
       if (!Number.isFinite(l) || l < 0 || c.limit === '') return setMsg('Informe o limite total do cartão.');
     }
@@ -141,17 +171,35 @@ export default function BancosPage() {
     }
     const removed = cards.filter((c) => c.bank_id === bankId && !form.cards.some((d) => d.id === c.id)).map((c) => c.id);
     if (removed.length) await supabase.from('cards').delete().in('id', removed);
+    const idOf: Record<string, string> = {};
+    form.cards.forEach((c) => {
+      if (c.id) idOf[c.key] = c.id;
+    });
     const toRow = (c: Draft) => ({
       bank_id: bankId,
       name_on_card: c.name_on_card.trim(),
       last4: c.last4,
       expiry: c.expiry,
-      limit_cents: Math.round(Number(c.limit.replace(',', '.')) * 100),
+      limit_cents: c.virtual ? 0 : Math.round(Number(c.limit.replace(',', '.')) * 100),
+      parent_card_id: c.virtual ? idOf[c.parentKey] ?? null : null,
     });
-    for (const c of form.cards.filter((c) => c.id)) {
+    for (const c of form.cards.filter((c) => !c.virtual)) {
+      if (c.id) {
+        await supabase.from('cards').update(toRow(c)).eq('id', c.id);
+      } else {
+        const { data, error } = await supabase.from('cards').insert(toRow(c)).select('id').single();
+        if (error || !data) {
+          setSaving(false);
+          return setMsg(error?.message ?? 'Erro ao salvar o cartão.');
+        }
+        idOf[c.key] = data.id as string;
+      }
+    }
+    const virtuals = form.cards.filter((c) => c.virtual);
+    for (const c of virtuals.filter((c) => c.id)) {
       await supabase.from('cards').update(toRow(c)).eq('id', c.id!);
     }
-    const fresh = form.cards.filter((c) => !c.id).map(toRow);
+    const fresh = virtuals.filter((c) => !c.id).map(toRow);
     if (fresh.length) {
       const { error } = await supabase.from('cards').insert(fresh);
       if (error) {
@@ -240,9 +288,10 @@ export default function BancosPage() {
           )}
 
           {cards
-            .filter((c) => c.bank_id === b.id)
+            .filter((c) => c.bank_id === b.id && !c.parent_card_id)
             .map((c) => {
-              const u = used[c.id] ?? 0;
+              const virt = cards.filter((v) => v.parent_card_id === c.id);
+              const u = (used[c.id] ?? 0) + virt.reduce((s, v) => s + (used[v.id] ?? 0), 0);
               const pct = c.limit_cents > 0 ? Math.min(100, (u / c.limit_cents) * 100) : 0;
               return (
                 <div key={c.id} className="space-y-2 rounded-xl border border-white/10 bg-slate-800/60 p-3">
@@ -259,6 +308,20 @@ export default function BancosPage() {
                     <span>Disponível: {brl(Math.max(0, c.limit_cents - u))}</span>
                     <span>Total: {brl(c.limit_cents)}</span>
                   </div>
+                  {virt.length > 0 && (
+                    <div className="space-y-1.5 border-t border-white/10 pt-2">
+                      <p className="text-[11px] uppercase tracking-wide text-slate-400">
+                        Cartões virtuais · usam o limite acima
+                      </p>
+                      {virt.map((v) => (
+                        <div key={v.id} className="flex items-center justify-between gap-2 rounded-lg bg-white/5 px-3 py-2 text-xs">
+                          <span className="font-semibold">📱 •••• {v.last4}</span>
+                          <span className="text-slate-400">Val. {v.expiry}</span>
+                          <span className="text-slate-300">Usado: {brl(used[v.id] ?? 0)}</span>
+                        </div>
+                      ))}
+                    </div>
+                  )}
                 </div>
               );
             })}
@@ -294,32 +357,91 @@ export default function BancosPage() {
             <div className="space-y-3">
               <div className="flex items-center justify-between">
                 <span className={LABEL + ' mb-0'}>Cartões</span>
-                <button
-                  type="button"
-                  onClick={() => setForm({ ...form, cards: [...form.cards, emptyCard()] })}
-                  className="rounded-lg bg-white/10 px-3 py-1.5 text-xs font-semibold hover:bg-white/15"
-                >
-                  + Adicionar cartão
-                </button>
+                <div className="flex gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setForm({ ...form, cards: [...form.cards, emptyCard()] })}
+                    className="rounded-lg bg-white/10 px-3 py-1.5 text-xs font-semibold hover:bg-white/15"
+                  >
+                    + Cartão
+                  </button>
+                  <button
+                    type="button"
+                    disabled={!form.cards.some((c) => !c.virtual)}
+                    onClick={() => {
+                      const p = form.cards.find((c) => !c.virtual);
+                      setForm({ ...form, cards: [...form.cards, emptyCard(true, p?.key ?? '')] });
+                    }}
+                    className="rounded-lg bg-white/10 px-3 py-1.5 text-xs font-semibold hover:bg-white/15 disabled:opacity-40"
+                  >
+                    + Virtual
+                  </button>
+                </div>
               </div>
               {form.cards.map((c, i) => (
-                <div key={i} className="space-y-3 rounded-xl border border-white/10 bg-white/5 p-3">
+                <div key={c.key} className="space-y-3 rounded-xl border border-white/10 bg-white/5 p-3">
                   <div className="flex justify-between">
-                    <span className="text-sm font-semibold">Cartão {i + 1}</span>
+                    <span className="text-sm font-semibold">{c.virtual ? '📱 Cartão virtual' : '💳 Cartão físico'}</span>
                     <button
                       type="button"
-                      onClick={() => setForm({ ...form, cards: form.cards.filter((_, k) => k !== i) })}
+                      onClick={() => setForm({ ...form, cards: form.cards.filter((x, k) => k !== i && x.parentKey !== c.key) })}
                       className="text-xs text-red-300 hover:underline"
                     >
                       Remover
                     </button>
                   </div>
+                  <div className="grid grid-cols-2 gap-1 rounded-xl bg-white/5 p-1">
+                    <button
+                      type="button"
+                      onClick={() => setKind(i, false)}
+                      className={`rounded-lg py-2 text-xs font-semibold transition ${!c.virtual ? 'bg-emerald-500 text-slate-950' : 'text-slate-300 hover:bg-white/5'}`}
+                    >
+                      💳 Físico
+                    </button>
+                    <button
+                      type="button"
+                      disabled={
+                        !form.cards.some((p, k) => k !== i && !p.virtual) ||
+                        form.cards.some((x) => x.virtual && x.parentKey === c.key)
+                      }
+                      onClick={() => setKind(i, true)}
+                      className={`rounded-lg py-2 text-xs font-semibold transition disabled:cursor-not-allowed disabled:opacity-40 ${c.virtual ? 'bg-emerald-500 text-slate-950' : 'text-slate-300 hover:bg-white/5'}`}
+                    >
+                      📱 Virtual
+                    </button>
+                  </div>
+                  {!c.virtual && !form.cards.some((p, k) => k !== i && !p.virtual) && (
+                    <p className="text-[11px] text-slate-400">
+                      Para tornar virtual, o banco precisa de outro cartão físico (o principal).
+                    </p>
+                  )}
                   <input value={c.name_on_card} onChange={(e) => setCard(i, { name_on_card: e.target.value.toUpperCase() })} placeholder="Nome no cartão" className={FIELD} />
                   <div className="grid grid-cols-2 gap-3">
                     <input inputMode="numeric" maxLength={4} value={c.last4} onChange={(e) => setCard(i, { last4: e.target.value.replace(/\D/g, '') })} placeholder="Últimos 4 dígitos" className={FIELD} />
                     <input inputMode="numeric" value={c.expiry} onChange={(e) => setCard(i, { expiry: fmtExp(e.target.value) })} placeholder="Validade MM/AA" className={FIELD} />
                   </div>
-                  <input inputMode="decimal" value={c.limit} onChange={(e) => setCard(i, { limit: e.target.value })} placeholder="Limite total (R$)" className={FIELD} />
+                  {c.virtual ? (
+                    <div>
+                      <span className={LABEL}>Cartão principal (limite compartilhado)</span>
+                      <select
+                        value={c.parentKey}
+                        onChange={(e) => setCard(i, { parentKey: e.target.value })}
+                        className={FIELD + ' appearance-none'}
+                      >
+                        <option value="" className="text-black">Selecione...</option>
+                        {form.cards
+                          .filter((p) => !p.virtual)
+                          .map((p) => (
+                            <option key={p.key} value={p.key} className="text-black">
+                              {p.last4 ? `•••• ${p.last4}` : 'Cartão novo'}
+                              {p.name_on_card ? ` · ${p.name_on_card}` : ''}
+                            </option>
+                          ))}
+                      </select>
+                    </div>
+                  ) : (
+                    <input inputMode="decimal" value={c.limit} onChange={(e) => setCard(i, { limit: e.target.value })} placeholder="Limite total (R$)" className={FIELD} />
+                  )}
                 </div>
               ))}
             </div>

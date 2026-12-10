@@ -8,7 +8,10 @@ import { supabase } from '@/lib/supabase';
 const COL = { amount: 'amount_cents', date: 'date', desc: 'description' as string | null, cat: 'category_id' };
 const SEND_USER_ID = true;
 const BANK = { table: 'banks', nameCol: 'name', fk: 'bank_id' };
-const CARD = { table: 'cards', fk: 'card_id', bankFk: 'bank_id', nameCol: 'name', last4Col: 'last4' };
+const CARD = {
+  table: 'cards', fk: 'card_id', bankFk: 'bank_id', nameCol: 'name', last4Col: 'last4',
+  virtualCol: 'is_virtual', parentCol: 'parent_card_id', // ajuste se o seu SQL usou outros nomes
+};
 // ==================================================
 
 type Cat = { id: string | number; name: string; bucket: string; kind?: string };
@@ -396,11 +399,24 @@ export default function Lancamentos() {
     isIncome ? c.kind === 'income' : c.kind !== 'income' && c.bucket !== 'investment'
   );
   const payOptions = isIncome ? PAY_INCOME : PAY_LABEL;
-  const bankCards = cards.filter((c) => String(c[CARD.bankFk]) === bank);
+  const parentOf = (c: Row) => cards.find((x) => String(x.id) === String(c[CARD.parentCol]));
+  const isVirtual = (c?: Row) => !!c && (!!c[CARD.virtualCol] || !!c[CARD.parentCol]);
+  const cardBankId = (c: Row) => String(c[CARD.bankFk] ?? parentOf(c)?.[CARD.bankFk] ?? '');
+  const groupKey = (c: Row) => String(isVirtual(c) ? c[CARD.parentCol] ?? c.id : c.id);
+  const bankCards = cards
+    .filter((c) => cardBankId(c) === bank)
+    .sort((a, b) =>
+      groupKey(a) === groupKey(b)
+        ? Number(isVirtual(a)) - Number(isVirtual(b))
+        : groupKey(a).localeCompare(groupKey(b))
+    );
+  const selectedCard = cards.find((x) => String(x.id) === card);
   const bankName = (id: unknown) => banks.find((b) => String(b.id) === String(id))?.[BANK.nameCol];
   const cardLabel = (id: unknown) => {
     const c = cards.find((x) => String(x.id) === String(id));
-    return c ? `${c[CARD.nameCol] ?? 'Cartão'} •••• ${c[CARD.last4Col] ?? ''}` : '';
+    return c
+      ? `${c[CARD.nameCol] ?? 'Cartão'} •••• ${c[CARD.last4Col] ?? ''}${isVirtual(c) ? ' virtual' : ''}`
+      : '';
   };
 
   return (
@@ -570,12 +586,17 @@ export default function Lancamentos() {
                   </option>
                   {bankCards.map((c) => (
                     <option key={c.id} value={String(c.id)} className="text-black">
-                      {c[CARD.nameCol]} •••• {c[CARD.last4Col]}
+                      {isVirtual(c) ? '↳ ' : ''}{c[CARD.nameCol]} •••• {c[CARD.last4Col]}{isVirtual(c) ? ' (virtual)' : ''}
                     </option>
                   ))}
                 </select>
                 {bank && bankCards.length === 0 && (
                   <p className="mt-1 text-xs text-amber-300">Este banco não tem cartões cadastrados.</p>
+                )}
+                {isVirtual(selectedCard) && (
+                  <p className="mt-1 text-xs text-sky-300">
+                    Cartão virtual: o gasto usa o limite de {parentOf(selectedCard!)?.[CARD.nameCol] ?? 'o cartão principal'}.
+                  </p>
                 )}
               </div>
             )}
