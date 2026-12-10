@@ -4,7 +4,7 @@ import { useRouter } from 'next/navigation';
 import { supabase } from '@/lib/supabase';
 import { useNotifications } from '@/lib/notifications';
 
-type View = 'home' | 'edit' | 'metas' | 'notif' | 'privacy' | 'help';
+type View = 'home' | 'edit' | 'metas' | 'notif' | 'privacy' | 'policy' | 'help';
 
 const STEPS = Array.from({ length: 21 }, (_, i) => i * 5);
 const PRESETS = [
@@ -19,6 +19,7 @@ const TITLES: Record<View, string> = {
   metas: 'Minhas metas',
   notif: 'Notificações',
   privacy: 'Privacidade',
+  policy: 'Política de privacidade',
   help: 'Ajuda',
 };
 const QUICK_START = [
@@ -130,6 +131,59 @@ const HELP: { id: string; icon: string; title: string; items: [string, string][]
       ['A tela está desatualizada.', 'Feche e abra o app ou recarregue a página. Se for o app instalado, feche-o por completo e abra novamente.'],
     ],
   },
+];
+
+const PRIVACY_EMAIL = 'jeansilva20042019@gmail.com';
+
+const POLICY: [string, string][] = [
+  [
+    '1. Quem somos',
+    'Este aplicativo é uma ferramenta de controle financeiro pessoal. Esta política explica como seus dados são coletados, usados e protegidos, em conformidade com a Lei Geral de Proteção de Dados (LGPD, Lei nº 13.709/2018).',
+  ],
+  [
+    '2. Dados que coletamos',
+    'Dados da conta: e-mail, senha (armazenada de forma criptografada), nome exibido e foto de perfil, quando você os informa.\n\nDados financeiros que você cadastra: lançamentos (receitas e despesas, com valor, data, categoria e descrição), contas recorrentes, bancos e cartões, investimentos (valor, data de aplicação e condição de resgate) e metas (renda mensal e divisão percentual).\n\nPreferências: tema claro ou escuro e a escolha sobre notificações.',
+  ],
+  [
+    '3. Como usamos seus dados',
+    'Usamos os dados apenas para o funcionamento do app: autenticar você, exibir seu resumo mensal, calcular metas, gerar lançamentos recorrentes, acompanhar investimentos e enviar lembretes, se você ativar. Não vendemos, alugamos nem compartilhamos seus dados com terceiros para fins de publicidade.',
+  ],
+  [
+    '4. Onde os dados ficam',
+    'Seus dados são armazenados no Supabase (autenticação, banco de dados e armazenamento de fotos). O acesso é restrito à sua conta: cada usuário só consegue ver e alterar as próprias informações. A hospedagem do aplicativo é feita na Vercel.',
+  ],
+  [
+    '5. Serviços de terceiros',
+    'O app depende do Supabase e da Vercel para funcionar. Esses serviços tratam dados conforme suas próprias políticas de privacidade. O app não utiliza ferramentas de publicidade nem de rastreamento para venda de dados.',
+  ],
+  [
+    '6. Notificações',
+    'As notificações são opcionais. Se você ativar, o navegador pede sua permissão e o app envia um lembrete diário para registrar seus lançamentos. Você pode desativar a qualquer momento em Perfil → Notificações ou nas configurações do navegador.',
+  ],
+  [
+    '7. Armazenamento no dispositivo',
+    'O app guarda no seu dispositivo apenas informações necessárias ao funcionamento, como a sessão de login e a preferência de tema. Esses dados são removidos ao sair da conta ou limpar os dados do navegador.',
+  ],
+  [
+    '8. Segurança',
+    'Adotamos medidas técnicas para proteger seus dados, como conexão criptografada (HTTPS), senhas protegidas e controle de acesso por usuário. Nenhum sistema é totalmente imune a riscos, por isso recomendamos usar uma senha forte e não a compartilhar. Evite cadastrar números completos de cartão ou senhas bancárias nas descrições.',
+  ],
+  [
+    '9. Seus direitos',
+    'Pela LGPD, você pode solicitar a confirmação do tratamento, o acesso, a correção, a portabilidade e a exclusão dos seus dados, além de revogar consentimentos. Você pode corrigir nome, foto, e-mail e senha em Perfil. Para os demais pedidos, entre em contato pelo e-mail abaixo.',
+  ],
+  [
+    '10. Retenção e exclusão',
+    'Mantemos seus dados enquanto sua conta estiver ativa. Ao solicitar a exclusão da conta, seus dados pessoais e financeiros são removidos, salvo se a lei exigir a guarda de alguma informação.',
+  ],
+  [
+    '11. Crianças e adolescentes',
+    'O app não é direcionado a menores de 18 anos. Se for usado por um menor, recomendamos o acompanhamento de um responsável.',
+  ],
+  [
+    '12. Alterações desta política',
+    'Esta política pode ser atualizada para refletir melhorias no app ou mudanças na lei. A data da última atualização fica no topo desta página.',
+  ],
 ];
 
 const norm = (s: string) => s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
@@ -456,6 +510,7 @@ export default function Perfil() {
                   <Row icon="🏦" text="Bancos e cartões (físico e virtual)" onClick={() => router.push('/perfil/bancos')} />
                   <Row icon="🔔" text="Notificações" onClick={() => go('notif')} />
                   <Row icon="🔒" text="Privacidade" onClick={() => go('privacy')} />
+                  <Row icon="📄" text="Política de privacidade" onClick={() => go('policy')} />
                   <Row
                     icon={light ? '☀️' : '🌙'}
                     text={light ? 'Tema claro' : 'Tema escuro'}
@@ -666,6 +721,33 @@ export default function Perfil() {
                   </button>
                   </>
                   )}
+                </section>
+              </>
+            )}
+
+            {/* ===== POLÍTICA DE PRIVACIDADE ===== */}
+            {view === 'policy' && (
+              <>
+                <p className="px-1 text-xs text-slate-400">Última atualização: dezembro de 2026</p>
+
+                {POLICY.map(([t, d]) => (
+                  <section key={t} className={card}>
+                    <h2 className="font-semibold">{t}</h2>
+                    {d.split('\n\n').map((p) => (
+                      <p key={p} className="text-sm leading-relaxed text-slate-400">{p}</p>
+                    ))}
+                  </section>
+                ))}
+
+                <section className={card}>
+                  <h2 className="font-semibold">13. Contato</h2>
+                  <p className="text-sm leading-relaxed text-slate-400">
+                    Dúvidas ou pedidos sobre seus dados? Escreva para{' '}
+                    <a href={`mailto:${PRIVACY_EMAIL}`} className="text-emerald-300 hover:underline">
+                      {PRIVACY_EMAIL}
+                    </a>
+                    .
+                  </p>
                 </section>
               </>
             )}
