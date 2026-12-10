@@ -4,8 +4,6 @@ import Link from 'next/link';
 import { supabase } from '@/lib/supabase';
 import Image from 'next/image';
 
-
-
 type Bucket = 'essential' | 'investment' | 'free';
 
 const BUCKETS: { key: Bucket; label: string; icon: string; bar: string; dot: string }[] = [
@@ -104,8 +102,9 @@ function CategoryChart({ data }: { data: CatSlice[] }) {
                 onMouseEnter={() => setHover(i)}
                 onMouseLeave={() => setHover(null)}
                 onClick={() => setPinned(pinned === i ? null : i)}
-                className={`flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left text-sm transition ${active === i ? 'bg-white/10' : 'hover:bg-white/5'
-                  }`}
+                className={`flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left text-sm transition ${
+                  active === i ? 'bg-white/10' : 'hover:bg-white/5'
+                }`}
               >
                 <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ background: PALETTE[i % PALETTE.length] }} />
                 <span className="min-w-0 flex-1 truncate">{d.name}</span>
@@ -223,10 +222,8 @@ export default function Dashboard() {
         {/* Navbar (rola com a página; o perfil flutuante fica no BottomNav) */}
         <nav className="flex items-center justify-between">
           <Link href="/dashboard" className="flex items-center gap-2">
-            <Link href="/dashboard" className="flex items-center gap-2">
-              <Image src="/logo.png" alt="Finanças" width={40} height={40} className="h-10 w-10 rounded-xl object-contain" priority />
-              <span className="text-lg font-bold tracking-tight">Finanças</span>
-            </Link>
+            <Image src="/logo.png" alt="Finanças" width={40} height={40} className="h-10 w-10 rounded-xl object-contain" priority />
+            <span className="text-lg font-bold tracking-tight">Finanças</span>
           </Link>
           <Link
             href="/perfil"
@@ -235,7 +232,6 @@ export default function Dashboard() {
           >
             👤
           </Link>
-
         </nav>
 
         <header>
@@ -362,8 +358,6 @@ export default function Dashboard() {
             })}
           </>
         )}
-
-
       </div>
     </main>
   );
