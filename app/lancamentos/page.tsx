@@ -151,10 +151,48 @@ export default function Lancamentos() {
       .lt(COL.date, end)
       .order(COL.date, { ascending: false });
     if (error) setMsg('Erro: ' + error.message);
-    else setTxs(data ?? []);
+    else {
+      const real: Tx[] = data ?? [];
+      const ym = start.slice(0, 7);
+      const lastDay = new Date(month.getFullYear(), month.getMonth() + 1, 0).getDate();
+      const descKey = COL.desc ?? 'description';
+      const { data: rc } = await supabase
+        .from('recurring_transactions')
+        .select('*')
+        .eq('active', true);
+      const projected: Tx[] = (rc ?? [])
+        .filter((r: Row) => {
+          const from = String(r.start_date ?? r.created_at ?? '').slice(0, 7);
+          if (!from || from > ym) return false;
+          const type = r.type ?? 'expense';
+          const d = String(r.description ?? '').trim().toLowerCase();
+          // se o cron já gerou o lançamento real deste mês, não duplica
+          return !real.some(
+            (t) =>
+              (t.type ?? 'expense') === type &&
+              Number(t[COL.amount]) === Number(r.amount_cents) &&
+              String(t[descKey] ?? '').trim().toLowerCase() === d
+          );
+        })
+        .map((r: Row) => {
+          const cc = ((c as Cat[] | null) ?? []).find((x) => String(x.id) === String(r.category_id));
+          return {
+            id: `rec-${r.id}`,
+            _projected: true,
+            type: r.type ?? 'expense',
+            [COL.date]: `${ym}-${pad(Math.min(Number(r.day_of_month), lastDay))}`,
+            [descKey]: r.description,
+            [COL.amount]: r.amount_cents,
+            [COL.cat]: r.category_id,
+            payment_method: r.payment_method,
+            categories: cc ? { name: cc.name, bucket: cc.bucket } : null,
+          };
+        });
+      setTxs([...real, ...projected]);
+    }
+
     setLoading(false);
   }, [month]);
-
   useEffect(() => {
     load();
   }, [load]);
@@ -268,6 +306,7 @@ export default function Lancamentos() {
             payment_method: pay,
             day_of_month: dayOfMonth,
             last_generated_month: `${date.slice(0, 7)}-01`,
+            start_date: date,
           });
           if (er) return setMsg('Erro: lançamento salvo, mas falhou a recorrência: ' + er.message);
         }
@@ -474,8 +513,8 @@ export default function Lancamentos() {
         {msg && (
           <div
             className={`rounded-xl border px-4 py-3 text-sm ${isError
-                ? 'border-red-400/30 bg-red-500/10 text-red-300'
-                : 'border-emerald-400/30 bg-emerald-500/10 text-emerald-300'
+              ? 'border-red-400/30 bg-red-500/10 text-red-300'
+              : 'border-emerald-400/30 bg-emerald-500/10 text-emerald-300'
               }`}
           >
             {msg}
@@ -925,7 +964,12 @@ export default function Lancamentos() {
                           )}
                         </div>
 
-                        <div className="mt-3 flex gap-4 text-xs">
+                        {t._projected && (
+                          <Link href="/recorrentes" className="mt-3 inline-block text-xs text-sky-300 hover:underline">
+                            🔁 Recorrente · gerenciar
+                          </Link>
+                        )}
+                        <div className={`mt-3 flex gap-4 text-xs ${t._projected ? 'hidden' : ''}`}>
                           <button onClick={() => edit(t)} className="text-slate-300 hover:text-white">
                             ✏️ Editar
                           </button>
