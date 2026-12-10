@@ -37,6 +37,7 @@ const HELP: { id: string; icon: string; title: string; items: [string, string][]
     items: [
       ['Como o app está organizado?', 'A barra inferior leva às telas principais: Início (resumo do mês), Lançamentos (histórico), Lançar (botão central para registrar rápido), Recorrentes e Investir. O Perfil reúne conta, metas e configurações.'],
       ['Por onde devo começar?', '1) Defina a renda e a divisão em Minhas metas. 2) Cadastre seus bancos e cartões. 3) Comece a registrar os lançamentos. Em poucos dias o Início já mostra um retrato real do mês.'],
+      ['Como revejo o tutorial do app?', 'Perfil → Ajuda → “Rever tutorial do app”. O passo a passo percorre as telas e destaca cada recurso. Você pode voltar, avançar ou fechar quando quiser.'],
       ['Preciso lançar tudo na hora?', 'Não, mas quanto mais perto do gasto você registrar, menos esquece. Você pode informar a data do lançamento, inclusive de dias anteriores.'],
     ],
   },
@@ -252,6 +253,10 @@ export default function Perfil() {
     setView(v);
     setHelpQ('');
     window.scrollTo({ top: 0 });
+  }
+
+  function startTour() {
+    window.dispatchEvent(new Event('start-tour'));
   }
 
   function toggleTheme(v: boolean) {
@@ -675,6 +680,25 @@ export default function Perfil() {
                   value={helpQ}
                   onChange={(x) => setHelpQ(x.target.value)}
                 />
+
+                {!hq && (
+                  <button
+                    type="button"
+                    onClick={startTour}
+                    className="flex w-full items-center gap-3 rounded-2xl border border-emerald-400/30 bg-emerald-500/10 p-4 text-left transition hover:bg-emerald-500/15"
+                  >
+                    <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-emerald-500/20 text-xl">
+                      🧭
+                    </span>
+                    <span className="min-w-0 flex-1">
+                      <span className="block text-sm font-semibold">Rever tutorial do app</span>
+                      <span className="block text-xs text-slate-400">
+                        Passo a passo pelas telas, mostrando cada recurso.
+                      </span>
+                    </span>
+                    <span className="text-slate-500">›</span>
+                  </button>
+                )}
 
                 {!hq && (
                   <section className={card}>
