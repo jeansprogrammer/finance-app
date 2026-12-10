@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { supabase } from '@/lib/supabase';
+import { useNotifications } from '@/lib/notifications';
 
 type View = 'home' | 'edit' | 'metas' | 'notif' | 'privacy' | 'help';
 
@@ -96,7 +97,7 @@ export default function Perfil() {
   const [i, setI] = useState(20);
   const [msg, setMsg] = useState('');
   const [light, setLight] = useState(false);
-  const [notif, setNotif] = useState({ resgates: true, recorrentes: true });
+  const { perm, on: notifOn, toggle: toggleNotifications } = useNotifications();
   const [confirmOut, setConfirmOut] = useState(false);
 
   const f = 100 - e - i;
@@ -105,10 +106,6 @@ export default function Perfil() {
 
   useEffect(() => {
     setLight(document.documentElement.classList.contains('light'));
-    try {
-      const n = localStorage.getItem('notif');
-      if (n) setNotif(JSON.parse(n));
-    } catch {}
 
     (async () => {
       const { data: u } = await supabase.auth.getUser();
@@ -150,12 +147,6 @@ export default function Perfil() {
     localStorage.setItem('theme', v ? 'light' : 'dark');
     document.documentElement.classList.toggle('light', v);
     document.documentElement.style.colorScheme = v ? 'light' : 'dark';
-  }
-
-  function toggleNotif(k: 'resgates' | 'recorrentes', v: boolean) {
-    const next = { ...notif, [k]: v };
-    setNotif(next);
-    localStorage.setItem('notif', JSON.stringify(next));
   }
 
   async function saveName() {
@@ -458,10 +449,17 @@ export default function Perfil() {
             {/* ===== NOTIFICAÇÕES ===== */}
             {view === 'notif' && (
               <section className="divide-y divide-white/10 overflow-hidden rounded-2xl border border-white/10 bg-slate-900">
-                <Row icon="⏰" text="Resgates de investimentos"
-                  right={<Toggle on={notif.resgates} onChange={(v) => toggleNotif('resgates', v)} name="Resgates" />} />
-                <Row icon="🔁" text="Recorrentes pendentes"
-                  right={<Toggle on={notif.recorrentes} onChange={(v) => toggleNotif('recorrentes', v)} name="Recorrentes" />} />
+                <Row icon="🔔" text="Receber notificações"
+                  right={<Toggle on={notifOn} onChange={() => toggleNotifications()} name="Receber notificações" />} />
+                <p className="px-4 py-3 text-xs text-slate-400">
+                  {perm === 'denied'
+                    ? 'Bloqueadas no navegador. Libere nas configurações do site para ativar.'
+                    : perm === 'unsupported'
+                    ? 'Este navegador não suporta notificações. No iPhone, instale o app na Tela de Início (Compartilhar → Adicionar à Tela de Início).'
+                    : notifOn
+                    ? 'Ativadas. Você recebe um lembrete diário após as 20h.'
+                    : 'Desativadas. Ligue o botão para receber lembretes.'}
+                </p>
               </section>
             )}
 
