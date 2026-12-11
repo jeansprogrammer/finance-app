@@ -15,6 +15,7 @@ const CARD = {
   table: 'cards', fk: 'card_id', bankFk: 'bank_id', nameCol: 'name', last4Col: 'last4',
   virtualCol: 'is_virtual', parentCol: 'parent_card_id', // ajuste se o seu SQL usou outros nomes
 };
+const PAID = 'paid'; // coluna boolean (default true) criada no SQL de pendente/pago
 // ==================================================
 
 type Cat = { id: string | number; name: string; bucket: string; kind?: string };
@@ -58,6 +59,7 @@ const shiftIso = (iso: string, k: number, day: number) => {
   const dt = new Date(y, m - 1 + k, Math.min(day, last));
   return `${dt.getFullYear()}-${pad(dt.getMonth() + 1)}-${pad(dt.getDate())}`;
 };
+const isPending = (t: Tx) => t[PAID] === false;
 
 const input =
   'w-full rounded-xl border border-white/10 bg-white/5 min-h-[46px] min-w-0 max-w-full appearance-none px-4 py-3 text-base sm:text-sm placeholder:text-slate-500 outline-none transition focus:border-emerald-400/60 focus:ring-2 focus:ring-emerald-400/20';
@@ -83,6 +85,7 @@ export default function Lancamentos() {
   const [bank, setBank] = useState('');
   const [card, setCard] = useState('');
   const [editType, setEditType] = useState('expense');
+  const [paid, setPaid] = useState(true);
   const [recurring, setRecurring] = useState(false);
   const [recId, setRecId] = useState<string | number | null>(null);
   const [banks, setBanks] = useState<Row[]>([]);
@@ -119,7 +122,7 @@ export default function Lancamentos() {
     sessionStorage.setItem(
       DRAFT_KEY,
       JSON.stringify({
-        editing, editGroup, desc, amount, date, cat, pay, bank, card, editType, recurring, installments,
+        editing, editGroup, desc, amount, date, cat, pay, bank, card, editType, paid, recurring, installments,
         month: month.getTime(),
         banksBefore: banks.map((b) => String(b.id)),
       })
@@ -131,7 +134,7 @@ export default function Lancamentos() {
     sessionStorage.setItem(
       DRAFT_KEY,
       JSON.stringify({
-        editing, editGroup, desc, amount, date, cat: '', pay, bank, card, editType, recurring, installments,
+        editing, editGroup, desc, amount, date, cat: '', pay, bank, card, editType, paid, recurring, installments,
         month: month.getTime(),
         banksBefore: banks.map((b) => String(b.id)),
         catsBefore: cats.map((c) => String(c.id)),
@@ -174,7 +177,6 @@ export default function Lancamentos() {
     setCards(cd ?? []);
 
     const start = monthIso(month);
-    const end = monthIso(new Date(month.getFullYear(), month.getMonth() + 1, 1));
     const { data, error } = await supabase
       .from('transactions')
       .select('*, categories(name, bucket)')
@@ -186,6 +188,19 @@ export default function Lancamentos() {
       const ym = start.slice(0, 7);
       const lastDay = new Date(month.getFullYear(), month.getMonth() + 1, 0).getDate();
       const descKey = COL.desc ?? 'description';
+
+      // Pendentes (não pagos / não recebidos) de meses anteriores passam para este mês
+      let carried: Tx[] = [];
+      if (start <= monthIso(new Date())) {
+        const { data: pend } = await supabase
+          .from('transactions')
+          .select('*, categories(name, bucket)')
+          .eq(PAID, false)
+          .lt('ref_month', start)
+          .order(COL.date, { ascending: false });
+        carried = (pend ?? []).map((t: Tx) => ({ ...t, _carried: true }));
+      }
+
       const { data: rc } = await supabase
         .from('recurring_transactions')
         .select('*')
@@ -217,7 +232,7 @@ export default function Lancamentos() {
             categories: cc ? { name: cc.name, bucket: cc.bucket } : null,
           };
         });
-      setTxs([...real, ...projected]);
+      setTxs([...real, ...carried, ...projected]);
     }
 
     setLoading(false);
@@ -243,6 +258,7 @@ export default function Lancamentos() {
       setBank(d.bank ?? '');
       setCard(d.card ?? '');
       setEditType(d.editType ?? 'expense');
+      setPaid(d.paid !== false);
       setRecurring(!!d.recurring);
       setInstallments(d.installments ?? '1');
       if (d.month) setMonth(new Date(d.month));
@@ -289,10 +305,25 @@ export default function Lancamentos() {
     setBank('');
     setCard('');
     setEditType('expense');
+    setPaid(true);
     setRecurring(false);
     setInstallments('1');
     setRecId(null);
     setOpen(false);
+  }
+
+  // Marca / desmarca como pago (despesa) ou recebido (receita)
+  async function togglePaid(t: Tx) {
+    const next = isPending(t); // pendente -> pago
+    const income = t.type === 'income';
+    const { error } = await supabase.from('transactions').update({ [PAID]: next }).eq('id', t.id);
+    if (error) return setMsg('Erro: ' + error.message);
+    setMsg(
+      next
+        ? income ? 'Marcado como recebido ✅' : 'Marcado como pago ✅'
+        : income ? 'Marcado como não recebido ✅' : 'Marcado como não pago ✅'
+    );
+    load();
   }
 
   // Edita a quantidade de parcelas de um grupo. Os meses são calculados a partir da 1ª parcela.
@@ -375,6 +406,7 @@ export default function Lancamentos() {
           ...payload,
           user_id: u.user!.id,
           type: 'expense',
+          [PAID]: true,
           [COL.amount]: amountOf(i),
           [COL.date]: shiftIso(first, i - 1, firstDay),
           [descKey]: nameOf(baseName, i),
@@ -405,6 +437,7 @@ export default function Lancamentos() {
       payment_method: pay,
       [BANK.fk]: bank,
       [CARD.fk]: !isIncome && pay === 'credito' ? card || null : null,
+      [PAID]: paid,
     };
     if (COL.desc) payload[COL.desc] = desc;
 
@@ -503,6 +536,7 @@ export default function Lancamentos() {
     setBank(String(t[BANK.fk] ?? ''));
     setCard(String(t[CARD.fk] ?? ''));
     setEditType(t.type ?? 'expense');
+    setPaid(!isPending(t));
     setRecurring(false);
     setRecId(null);
     setOpen(true);
@@ -567,13 +601,14 @@ export default function Lancamentos() {
     setMonth((m) => new Date(m.getFullYear(), m.getMonth() + n, 1));
   const monthLabel = month.toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' });
 
-  const expenses = txs
-    .filter((t) => t.type !== 'income')
-    .reduce((s, t) => s + (Number(t[COL.amount]) || 0), 0);
-  const incomes = txs
-    .filter((t) => t.type === 'income')
-    .reduce((s, t) => s + (Number(t[COL.amount]) || 0), 0);
+  // Somas: só entram lançamentos pagos / recebidos
+  const sumOf = (list: Tx[]) => list.reduce((s, t) => s + (Number(t[COL.amount]) || 0), 0);
+  const expenses = sumOf(txs.filter((t) => t.type !== 'income' && !isPending(t)));
+  const incomes = sumOf(txs.filter((t) => t.type === 'income' && !isPending(t)));
   const balance = incomes - expenses;
+  const pendExpenses = sumOf(txs.filter((t) => t.type !== 'income' && isPending(t)));
+  const pendIncomes = sumOf(txs.filter((t) => t.type === 'income' && isPending(t)));
+  const pendCount = txs.filter(isPending).length;
 
   const catOptions = cats.filter((c) => bucketFilter === 'all' || c.bucket === bucketFilter);
   const nq = norm(q.trim());
@@ -590,6 +625,7 @@ export default function Lancamentos() {
         banks.find((b) => String(b.id) === String(t[BANK.fk]))?.[BANK.nameCol],
         PAY_LABEL[t.payment_method] ?? PAY_EXTRA[t.payment_method] ?? t.payment_method,
         t.type === 'income' ? 'receita' : 'despesa',
+        isPending(t) ? (t.type === 'income' ? 'não recebido pendente' : 'não pago pendente') : '',
         brl((Number(t[COL.amount]) || 0) / 100),
         ((Number(t[COL.amount]) || 0) / 100).toFixed(2).replace('.', ','),
         String(t[COL.date]).split('-').reverse().join('/'),
@@ -927,6 +963,30 @@ export default function Lancamentos() {
                 </div>
               )}
 
+              {/* Pago / Recebido */}
+              <div className="flex items-center justify-between gap-3 rounded-xl bg-white/5 p-3">
+                <div>
+                  <span className="text-sm font-medium">{isIncome ? 'Recebido' : 'Pago'}</span>
+                  <p className="text-xs text-slate-400">
+                    {paid
+                      ? isIncome ? 'Entra nas somas de Receitas.' : 'Entra nas somas de Gastos.'
+                      : `Pendente: não entra nas somas e fica para o mês seguinte até ser ${isIncome ? 'recebido' : 'pago'}.`}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={paid}
+                  aria-label={isIncome ? 'Marcar como recebido' : 'Marcar como pago'}
+                  onClick={() => setPaid((v) => !v)}
+                  className={`relative h-6 w-11 shrink-0 rounded-full transition ${paid ? 'bg-emerald-500' : 'bg-white/15'}`}
+                >
+                  <span
+                    className={`absolute top-0.5 h-5 w-5 rounded-full bg-white transition-all ${paid ? 'left-[22px]' : 'left-0.5'}`}
+                  />
+                </button>
+              </div>
+
               {editing !== null && !isGroupEdit && (
                 <div className="flex items-center justify-between gap-3 rounded-xl bg-white/5 p-3">
                   <div>
@@ -1184,6 +1244,13 @@ export default function Lancamentos() {
           <p className="mt-3 text-center text-xs text-slate-400">
             {txs.length} lançamento{txs.length === 1 ? '' : 's'} no mês
           </p>
+          {pendCount > 0 && (
+            <p className="mt-1 text-center text-xs text-amber-300">
+              {pendCount} pendente{pendCount === 1 ? '' : 's'}
+              {pendExpenses > 0 && ` · ${brl(pendExpenses / 100)} a pagar`}
+              {pendIncomes > 0 && ` · ${brl(pendIncomes / 100)} a receber`}
+            </p>
+          )}
         </section>
 
         {/* Lista */}
@@ -1197,10 +1264,11 @@ export default function Lancamentos() {
               {filtered.map((t) => {
                 const c = Array.isArray(t.categories) ? t.categories[0] : t.categories;
                 const isIncome = t.type === 'income';
+                const pending = isPending(t);
                 const title = (COL.desc && t[COL.desc]) || c?.name || (isIncome ? 'Receita' : 'Sem descrição');
                 return (
                   <article key={t.id}
-                    className="rounded-2xl border border-white/10 bg-slate-900 p-4 transition hover:border-white/20">
+                    className={`rounded-2xl border bg-slate-900 p-4 transition hover:border-white/20 ${pending ? 'border-amber-400/30' : 'border-white/10'}`}>
                     <div className="flex items-start gap-3">
                       <div
                         className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full font-bold ${isIncome ? 'bg-emerald-500/15 text-emerald-300' : 'bg-white/10 text-slate-300'
@@ -1211,14 +1279,14 @@ export default function Lancamentos() {
                       <div className="min-w-0 flex-1">
                         <div className="flex items-start justify-between gap-2">
                           <h3 className="truncate font-semibold">{title}</h3>
-                          <span className={`shrink-0 font-bold ${isIncome ? 'text-emerald-300' : ''}`}>
+                          <span className={`shrink-0 font-bold ${pending ? 'text-slate-400' : isIncome ? 'text-emerald-300' : ''}`}>
                             {isIncome ? '+' : ''}{brl((Number(t[COL.amount]) || 0) / 100)}
                           </span>
                         </div>
 
                         <div className="mt-1.5 flex flex-wrap items-center gap-2 text-xs">
                           <span className="text-slate-400">
-                            {t.ref_month && String(t.ref_month).slice(0, 7) !== String(t[COL.date]).slice(0, 7) && (
+                            {!t._carried && t.ref_month && String(t.ref_month).slice(0, 7) !== String(t[COL.date]).slice(0, 7) && (
                               <span className="text-slate-500">
                                 · Fatura de {new Date(t.ref_month + 'T00:00:00').toLocaleDateString('pt-BR', { month: 'long' })}
                               </span>
@@ -1235,6 +1303,16 @@ export default function Lancamentos() {
                                 {c.name} · {BUCKET_LABEL[c.bucket] ?? c.bucket}
                               </span>
                             )
+                          )}
+                          {pending && (
+                            <span className="rounded-full bg-amber-500/15 px-2.5 py-1 font-medium text-amber-300">
+                              {isIncome ? 'Não recebido' : 'Não pago'}
+                            </span>
+                          )}
+                          {t._carried && t.ref_month && (
+                            <span className="text-amber-300/80">
+                              · Pendente de {new Date(t.ref_month + 'T00:00:00').toLocaleDateString('pt-BR', { month: 'long' })}
+                            </span>
                           )}
                           {t.payment_method && (
                             <span className="text-slate-500">
@@ -1254,7 +1332,16 @@ export default function Lancamentos() {
                             <Icon name="nav-recorrentes" size={16} /> Recorrente · gerenciar
                           </Link>
                         )}
-                        <div className={`mt-3 flex gap-4 text-xs ${t._projected ? 'hidden' : ''}`}>
+                        <div className={`mt-3 flex flex-wrap gap-4 text-xs ${t._projected ? 'hidden' : ''}`}>
+                          <button
+                            onClick={() => togglePaid(t)}
+                            className={`inline-flex items-center gap-1.5 font-medium ${pending ? 'text-emerald-300 hover:text-emerald-200' : 'text-amber-300 hover:text-amber-200'}`}
+                          >
+                            <Icon name="acao-sucesso" size={18} />
+                            {pending
+                              ? isIncome ? 'Marcar como recebido' : 'Marcar como pago'
+                              : isIncome ? 'Marcar como não recebido' : 'Marcar como não pago'}
+                          </button>
                           <button onClick={() => edit(t)} className="inline-flex items-center gap-1.5 text-slate-300 hover:text-white">
                             <Icon name="acao-editar" size={18} /> Editar
                           </button>

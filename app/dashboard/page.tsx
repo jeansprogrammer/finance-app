@@ -3,8 +3,6 @@ import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { supabase } from '@/lib/supabase';
 import Icon from '@/components/Icon';
-import { brl, usePrivacy } from '@/lib/privacy';
-import EyeToggle from '@/components/EyeToggle';
 
 type Bucket = 'essential' | 'investment' | 'free';
 
@@ -14,6 +12,8 @@ const BUCKETS: { key: Bucket; label: string; icon: string; bar: string; dot: str
   { key: 'free', label: 'Livre', icon: 'bucket-livre', bar: 'bg-amber-500', dot: 'bg-amber-500' },
 ];
 
+const brl = (n: number) =>
+  n.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 const HREF: Record<Bucket, string> = {
   essential: '/lancamentos?bucket=essential',
   investment: '/investimentos',
@@ -102,8 +102,9 @@ function CategoryChart({ data }: { data: CatSlice[] }) {
                 onMouseEnter={() => setHover(i)}
                 onMouseLeave={() => setHover(null)}
                 onClick={() => setPinned(pinned === i ? null : i)}
-                className={`flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left text-sm transition ${active === i ? 'bg-white/10' : 'hover:bg-white/5'
-                  }`}
+                className={`flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left text-sm transition ${
+                  active === i ? 'bg-white/10' : 'hover:bg-white/5'
+                }`}
               >
                 <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ background: PALETTE[i % PALETTE.length] }} />
                 <span className="min-w-0 flex-1 truncate">{d.name}</span>
@@ -234,7 +235,7 @@ function CardsCarousel() {
     goTo(idx + 1 >= list.length ? 0 : idx + 1);
   }
 
-  const brlC = (c: number) => brl(c / 100);
+  const brlC = (c: number) => (c / 100).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 
   return (
     <section className="space-y-4 rounded-2xl border border-white/10 bg-slate-900 p-5">
@@ -272,7 +273,7 @@ function CardsCarousel() {
               const u = virtual
                 ? used[c.id] ?? 0
                 : (used[c.id] ?? 0) +
-                cards.filter((v) => v.parent_card_id === c.id).reduce((s, v) => s + (used[v.id] ?? 0), 0);
+                  cards.filter((v) => v.parent_card_id === c.id).reduce((s, v) => s + (used[v.id] ?? 0), 0);
               const pct = !virtual && c.limit_cents > 0 ? Math.min(100, (u / c.limit_cents) * 100) : 0;
               return (
                 <div
@@ -286,8 +287,9 @@ function CardsCarousel() {
                     if (e.key === 'ArrowLeft') goTo(idx - 1);
                   }}
                   style={{ color: '#fff' }}
-                  className={`relative flex aspect-[1.586/1] w-[57%] min-w-[220px] shrink-0 snap-start flex-col justify-between overflow-hidden rounded-xl bg-gradient-to-br p-3 shadow-lg shadow-black/30 ${CARD_THEMES[bankIndex(c.bank_id) % CARD_THEMES.length]
-                    }`}
+                  className={`relative flex aspect-[1.586/1] w-[57%] min-w-[220px] shrink-0 snap-start flex-col justify-between overflow-hidden rounded-xl bg-gradient-to-br p-3 shadow-lg shadow-black/30 ${
+                    CARD_THEMES[bankIndex(c.bank_id) % CARD_THEMES.length]
+                  }`}
                 >
                   <div className="pointer-events-none absolute -right-6 -top-6 h-24 w-24 rounded-full bg-black/10" />
                   <div className="pointer-events-none absolute -bottom-10 -left-6 h-28 w-28 rounded-full bg-black/10" />
@@ -350,8 +352,9 @@ function CardsCarousel() {
                   type="button"
                   aria-label={`Ir para o cartão ${i + 1}`}
                   onClick={() => goTo(i)}
-                  className={`h-1.5 rounded-full transition-all ${i === idx ? 'w-5 bg-emerald-400' : 'w-1.5 bg-white/20'
-                    }`}
+                  className={`h-1.5 rounded-full transition-all ${
+                    i === idx ? 'w-5 bg-emerald-400' : 'w-1.5 bg-white/20'
+                  }`}
                 />
               ))}
             </div>
@@ -373,7 +376,6 @@ const iso = (d: Date) =>
   `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-01`;
 
 export default function Dashboard() {
-  usePrivacy();
   const [month, setMonth] = useState(() => {
     const d = new Date();
     return new Date(d.getFullYear(), d.getMonth(), 1);
@@ -408,10 +410,10 @@ export default function Dashboard() {
       const { data: tx, error } = await supabase
         .from('transactions')
         .select('amount_cents, categories(name, bucket)')
-                .eq('type', 'expense')
-        .or(
-          `and(ref_month.gte.${start},ref_month.lt.${end}),and(ref_month.is.null,date.gte.${start},date.lt.${end})`
-        );
+        .eq('type', 'expense')
+        .eq('paid', true)
+        .gte('date', start)
+        .lt('date', end);
       if (error) {
         setErr(error.message);
         setLoading(false);
@@ -471,14 +473,10 @@ export default function Dashboard() {
   return (
     <main className="min-h-screen bg-slate-950 text-slate-100">
       <div className="mx-auto max-w-2xl space-y-5 px-4 py-6 sm:px-6">
-        <header className="flex items-center justify-between">
-          <div>
-            <p className="text-xs text-slate-400">Visão geral</p>
-            <h1 className="text-2xl font-bold tracking-tight">Dashboard</h1>
-          </div>
-          <EyeToggle />
+        <header>
+          <p className="text-xs text-slate-400">Visão geral</p>
+          <h1 className="text-2xl font-bold tracking-tight">Dashboard</h1>
         </header>
-
 
         {/* Seletor de mês */}
         <div className="flex items-center justify-between rounded-full border border-white/10 bg-slate-900 p-1">

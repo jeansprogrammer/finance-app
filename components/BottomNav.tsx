@@ -29,6 +29,7 @@ type Draft = {
   total: number;
   current: number;
   recurring: boolean;
+  paid?: boolean;
   invName: string;
   bank: string;
   invKind: string;
@@ -193,6 +194,7 @@ function LaunchModal({ kind, draft, onClose }: { kind: Kind; draft: Draft | null
   const [total, setTotal] = useState(draft?.total ?? 1);
   const [current, setCurrent] = useState(draft?.current ?? 1);
   const [recurring, setRecurring] = useState(draft?.recurring ?? false);
+  const [paid, setPaid] = useState(draft?.paid ?? true);
   const [msg, setMsg] = useState('');
   const [saving, setSaving] = useState(false);
   const [invName, setInvName] = useState(draft?.invName ?? '');
@@ -284,6 +286,7 @@ function LaunchModal({ kind, draft, onClose }: { kind: Kind; draft: Draft | null
       payment_method: pay,
       bank_id: bank,
       card_id: kind === 'expense' && pay === 'credito' ? card || null : null,
+      paid,
     };
     let rows: Record<string, unknown>[];
     if (isInv) {
@@ -358,6 +361,7 @@ function LaunchModal({ kind, draft, onClose }: { kind: Kind; draft: Draft | null
       total,
       current,
       recurring,
+      paid,
       invName,
       bank,
       invKind,
@@ -385,6 +389,7 @@ function LaunchModal({ kind, draft, onClose }: { kind: Kind; draft: Draft | null
       total,
       current,
       recurring,
+      paid,
       invName,
       bank,
       invKind,
@@ -436,6 +441,8 @@ function LaunchModal({ kind, draft, onClose }: { kind: Kind; draft: Draft | null
     kind === 'income'
       ? cats.filter((c) => c.kind === 'income')
       : cats.filter((c) => c.kind !== 'income' && c.bucket !== 'investment');
+
+  const paidLabel = kind === 'income' ? 'Recebida' : 'Paga';
 
   return (
     <div className="fixed inset-0 z-[80] flex items-end justify-center sm:items-center">
@@ -624,6 +631,32 @@ function LaunchModal({ kind, draft, onClose }: { kind: Kind; draft: Draft | null
                 </div>
               </div>
             )}
+
+            {/* Pago / Recebido */}
+            <div className="flex items-center justify-between gap-3 rounded-xl bg-white/5 p-3">
+              <div>
+                <span className="text-sm font-medium">{paidLabel}</span>
+                <p className="text-xs text-slate-400">
+                  {paid
+                    ? kind === 'income'
+                      ? 'Entra nas Receitas do mês.'
+                      : 'Entra nos Gastos do mês.'
+                    : 'Pendente: não entra nas somas até ser marcada.'}
+                </p>
+              </div>
+              <button
+                type="button"
+                role="switch"
+                aria-checked={paid}
+                aria-label={paidLabel}
+                onClick={() => setPaid((v) => !v)}
+                className={`relative h-6 w-11 shrink-0 rounded-full transition ${paid ? 'bg-emerald-500' : 'bg-white/15'}`}
+              >
+                <span
+                  className={`absolute top-0.5 h-5 w-5 rounded-full bg-white transition-all ${paid ? 'left-[22px]' : 'left-0.5'}`}
+                />
+              </button>
+            </div>
 
             {!parcelado && (
               <div className="space-y-3 rounded-xl bg-white/5 p-3">
