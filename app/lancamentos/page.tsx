@@ -97,6 +97,7 @@ export default function Lancamentos() {
   const [sortBy, setSortBy] = useState<'date' | 'amount'>('date');
   const [sortDir, setSortDir] = useState<'desc' | 'asc'>('desc');
   const [filterOpen, setFilterOpen] = useState(false);
+  const [pendOpen, setPendOpen] = useState(false);
   const [q, setQ] = useState('');
   const [installments, setInstallments] = useState('1');
   const PAGE_SIZE = 10;
@@ -674,6 +675,21 @@ export default function Lancamentos() {
     return () => obs.disconnect();
   }, [visible, filteredAll.length, loading]);
 
+  // Pop-up de pendentes: fecha com Esc e quando não sobrar nenhuma pendência
+  useEffect(() => {
+    if (!pendOpen) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setPendOpen(false);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [pendOpen]);
+
+  useEffect(() => {
+    if (pendOpen && !loading && pendCount === 0) setPendOpen(false);
+  }, [pendOpen, pendCount, loading]);
+
+
   // Fecha o filtro com Esc
   useEffect(() => {
     if (!filterOpen) return;
@@ -719,6 +735,107 @@ export default function Lancamentos() {
       ? `${c[CARD.nameCol] ?? 'Cartão'} •••• ${c[CARD.last4Col] ?? ''}${isVirtual(c) ? ' virtual' : ''}`
       : '';
   };
+
+  const renderCard = (t: Tx, inModal = false) => {
+    const c = Array.isArray(t.categories) ? t.categories[0] : t.categories;
+    const isIncome = t.type === 'income';
+    const pending = isPending(t);
+    const title = (COL.desc && t[COL.desc]) || c?.name || (isIncome ? 'Receita' : 'Sem descrição');
+    return (
+      <article key={t.id}
+        className={`rounded-2xl border bg-slate-900 p-4 transition hover:border-white/20 ${pending ? 'border-amber-400/30' : 'border-white/10'}`}>
+        <div className="flex items-start gap-3">
+          <div
+            className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full font-bold ${isIncome ? 'bg-emerald-500/15 text-emerald-300' : 'bg-white/10 text-slate-300'
+              }`}
+          >
+            {isIncome ? <Icon name="acao-receita" size={28} /> : <BrandAvatar text={String(title)} className="h-10 w-10" />}
+          </div>
+          <div className="min-w-0 flex-1">
+            <div className="flex items-start justify-between gap-2">
+              <h3 className="truncate font-semibold">{title}</h3>
+              <span className={`shrink-0 font-bold ${pending ? 'text-slate-400' : isIncome ? 'text-emerald-300' : ''}`}>
+                {isIncome ? '+' : ''}{brl((Number(t[COL.amount]) || 0) / 100)}
+              </span>
+            </div>
+
+            <div className="mt-1.5 flex flex-wrap items-center gap-2 text-xs">
+              <span className="text-slate-400">
+                {!t._carried && t.ref_month && String(t.ref_month).slice(0, 7) !== String(t[COL.date]).slice(0, 7) && (
+                  <span className="text-slate-500">
+                    · Fatura de {new Date(t.ref_month + 'T00:00:00').toLocaleDateString('pt-BR', { month: 'long' })}
+                  </span>
+                )}
+                {new Date(t[COL.date] + 'T00:00:00').toLocaleDateString('pt-BR')}
+              </span>
+              {isIncome ? (
+                <span className="rounded-full bg-emerald-500/15 px-2.5 py-1 font-medium text-emerald-300">
+                  Receita
+                </span>
+              ) : (
+                c && (
+                  <span className={`rounded-full px-2.5 py-1 font-medium ${BUCKET_CLS[c.bucket] ?? 'bg-white/10 text-slate-300'}`}>
+                    {c.name} · {BUCKET_LABEL[c.bucket] ?? c.bucket}
+                  </span>
+                )
+              )}
+              {pending && (
+                <span className="rounded-full bg-amber-500/15 px-2.5 py-1 font-medium text-amber-300">
+                  {isIncome ? 'Não recebido' : 'Não pago'}
+                </span>
+              )}
+              {t._carried && t.ref_month && (
+                <span className="text-amber-300/80">
+                  · Pendente de {new Date(t.ref_month + 'T00:00:00').toLocaleDateString('pt-BR', { month: 'long' })}
+                </span>
+              )}
+              {t.payment_method && (
+                <span className="text-slate-500">
+                  · {PAY_LABEL[t.payment_method] ?? PAY_EXTRA[t.payment_method] ?? t.payment_method}
+                </span>
+              )}
+              {t[BANK.fk] && bankName(t[BANK.fk]) && (
+                <span className="text-slate-500">
+                  · {bankName(t[BANK.fk])}
+                  {t[CARD.fk] && cardLabel(t[CARD.fk]) ? ` (${cardLabel(t[CARD.fk])})` : ''}
+                </span>
+              )}
+            </div>
+
+            {t._projected && (
+              <Link href="/recorrentes" className="mt-3 inline-flex items-center gap-1.5 text-xs text-sky-300 hover:underline">
+                <Icon name="nav-recorrentes" size={16} /> Recorrente · gerenciar
+              </Link>
+            )}
+            <div className={`mt-3 flex flex-wrap gap-4 text-xs ${t._projected ? 'hidden' : ''}`}>
+              <button
+                onClick={() => togglePaid(t)}
+                className={`inline-flex items-center gap-1.5 font-medium ${pending ? 'text-emerald-300 hover:text-emerald-200' : 'text-amber-300 hover:text-amber-200'}`}
+              >
+                <Icon name="acao-sucesso" size={18} />
+                {pending
+                  ? isIncome ? 'Marcar como recebido' : 'Marcar como pago'
+                  : isIncome ? 'Marcar como não recebido' : 'Marcar como não pago'}
+              </button>
+              <button
+                onClick={() => {
+                  if (inModal) setPendOpen(false);
+                  edit(t);
+                }}
+                className="inline-flex items-center gap-1.5 text-slate-300 hover:text-white"
+              >
+                <Icon name="acao-editar" size={18} /> Editar
+              </button>
+              <button onClick={() => setToDelete(t)} className="inline-flex items-center gap-1.5 text-red-400 hover:text-red-300">
+                <Icon name="acao-excluir" size={18} /> Excluir
+              </button>
+            </div>
+          </div>
+        </div>
+      </article>
+    );
+  };
+
 
   return (
     <main className="min-h-screen bg-slate-950 text-slate-100">
@@ -1024,6 +1141,47 @@ export default function Lancamentos() {
           </div>
         )}
 
+        {/* Pop-up de pendentes */}
+        {pendOpen && (
+          <div
+            className="fixed inset-0 z-[60] flex items-center justify-center bg-black/60 px-4 pt-4 pb-[calc(6rem+env(safe-area-inset-bottom))] backdrop-blur-sm"
+            onClick={() => setPendOpen(false)}
+          >
+            <div
+              role="dialog"
+              aria-modal="true"
+              onClick={(e) => e.stopPropagation()}
+              className="flex max-h-full w-full max-w-md flex-col space-y-3 rounded-2xl border border-white/10 bg-slate-950 p-4 shadow-2xl"
+            >
+              <div className="flex items-start justify-between gap-3">
+                <div>
+                  <h2 className="font-semibold">Pendentes</h2>
+                  <p className="text-xs text-amber-300">
+                    {pendCount} pendente{pendCount === 1 ? '' : 's'}
+                    {pendExpenses > 0 && ` · ${brl(pendExpenses / 100)} a pagar`}
+                    {pendIncomes > 0 && ` · ${brl(pendIncomes / 100)} a receber`}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setPendOpen(false)}
+                  aria-label="Fechar"
+                  className="rounded-full border border-white/10 px-3 py-1 text-xs text-slate-300 hover:bg-white/10"
+                >
+                  Fechar
+                </button>
+              </div>
+              <div className="min-h-0 flex-1 space-y-3 overflow-y-auto overscroll-contain">
+                {txs
+                  .filter(isPending)
+                  .sort((a, b) => String(a[COL.date]).localeCompare(String(b[COL.date])))
+                  .map((t) => renderCard(t, true))}
+              </div>
+            </div>
+          </div>
+        )}
+
+
         {/* Pop-up de exclusão */}
         {toDelete && (
           <div
@@ -1245,12 +1403,18 @@ export default function Lancamentos() {
             {txs.length} lançamento{txs.length === 1 ? '' : 's'} no mês
           </p>
           {pendCount > 0 && (
-            <p className="mt-1 text-center text-xs text-amber-300">
+            <button
+              type="button"
+              onClick={() => setPendOpen(true)}
+              className="mx-auto mt-1 block text-center text-xs text-amber-300 underline-offset-2 hover:underline"
+            >
               {pendCount} pendente{pendCount === 1 ? '' : 's'}
               {pendExpenses > 0 && ` · ${brl(pendExpenses / 100)} a pagar`}
               {pendIncomes > 0 && ` · ${brl(pendIncomes / 100)} a receber`}
-            </p>
+              {' ›'}
+            </button>
           )}
+
         </section>
 
         {/* Lista */}
@@ -1261,99 +1425,7 @@ export default function Lancamentos() {
             ))
           ) : (
             <>
-              {filtered.map((t) => {
-                const c = Array.isArray(t.categories) ? t.categories[0] : t.categories;
-                const isIncome = t.type === 'income';
-                const pending = isPending(t);
-                const title = (COL.desc && t[COL.desc]) || c?.name || (isIncome ? 'Receita' : 'Sem descrição');
-                return (
-                  <article key={t.id}
-                    className={`rounded-2xl border bg-slate-900 p-4 transition hover:border-white/20 ${pending ? 'border-amber-400/30' : 'border-white/10'}`}>
-                    <div className="flex items-start gap-3">
-                      <div
-                        className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full font-bold ${isIncome ? 'bg-emerald-500/15 text-emerald-300' : 'bg-white/10 text-slate-300'
-                          }`}
-                      >
-                        {isIncome ? <Icon name="acao-receita" size={28} /> : <BrandAvatar text={String(title)} className="h-10 w-10" />}
-                      </div>
-                      <div className="min-w-0 flex-1">
-                        <div className="flex items-start justify-between gap-2">
-                          <h3 className="truncate font-semibold">{title}</h3>
-                          <span className={`shrink-0 font-bold ${pending ? 'text-slate-400' : isIncome ? 'text-emerald-300' : ''}`}>
-                            {isIncome ? '+' : ''}{brl((Number(t[COL.amount]) || 0) / 100)}
-                          </span>
-                        </div>
-
-                        <div className="mt-1.5 flex flex-wrap items-center gap-2 text-xs">
-                          <span className="text-slate-400">
-                            {!t._carried && t.ref_month && String(t.ref_month).slice(0, 7) !== String(t[COL.date]).slice(0, 7) && (
-                              <span className="text-slate-500">
-                                · Fatura de {new Date(t.ref_month + 'T00:00:00').toLocaleDateString('pt-BR', { month: 'long' })}
-                              </span>
-                            )}
-                            {new Date(t[COL.date] + 'T00:00:00').toLocaleDateString('pt-BR')}
-                          </span>
-                          {isIncome ? (
-                            <span className="rounded-full bg-emerald-500/15 px-2.5 py-1 font-medium text-emerald-300">
-                              Receita
-                            </span>
-                          ) : (
-                            c && (
-                              <span className={`rounded-full px-2.5 py-1 font-medium ${BUCKET_CLS[c.bucket] ?? 'bg-white/10 text-slate-300'}`}>
-                                {c.name} · {BUCKET_LABEL[c.bucket] ?? c.bucket}
-                              </span>
-                            )
-                          )}
-                          {pending && (
-                            <span className="rounded-full bg-amber-500/15 px-2.5 py-1 font-medium text-amber-300">
-                              {isIncome ? 'Não recebido' : 'Não pago'}
-                            </span>
-                          )}
-                          {t._carried && t.ref_month && (
-                            <span className="text-amber-300/80">
-                              · Pendente de {new Date(t.ref_month + 'T00:00:00').toLocaleDateString('pt-BR', { month: 'long' })}
-                            </span>
-                          )}
-                          {t.payment_method && (
-                            <span className="text-slate-500">
-                              · {PAY_LABEL[t.payment_method] ?? PAY_EXTRA[t.payment_method] ?? t.payment_method}
-                            </span>
-                          )}
-                          {t[BANK.fk] && bankName(t[BANK.fk]) && (
-                            <span className="text-slate-500">
-                              · {bankName(t[BANK.fk])}
-                              {t[CARD.fk] && cardLabel(t[CARD.fk]) ? ` (${cardLabel(t[CARD.fk])})` : ''}
-                            </span>
-                          )}
-                        </div>
-
-                        {t._projected && (
-                          <Link href="/recorrentes" className="mt-3 inline-flex items-center gap-1.5 text-xs text-sky-300 hover:underline">
-                            <Icon name="nav-recorrentes" size={16} /> Recorrente · gerenciar
-                          </Link>
-                        )}
-                        <div className={`mt-3 flex flex-wrap gap-4 text-xs ${t._projected ? 'hidden' : ''}`}>
-                          <button
-                            onClick={() => togglePaid(t)}
-                            className={`inline-flex items-center gap-1.5 font-medium ${pending ? 'text-emerald-300 hover:text-emerald-200' : 'text-amber-300 hover:text-amber-200'}`}
-                          >
-                            <Icon name="acao-sucesso" size={18} />
-                            {pending
-                              ? isIncome ? 'Marcar como recebido' : 'Marcar como pago'
-                              : isIncome ? 'Marcar como não recebido' : 'Marcar como não pago'}
-                          </button>
-                          <button onClick={() => edit(t)} className="inline-flex items-center gap-1.5 text-slate-300 hover:text-white">
-                            <Icon name="acao-editar" size={18} /> Editar
-                          </button>
-                          <button onClick={() => setToDelete(t)} className="inline-flex items-center gap-1.5 text-red-400 hover:text-red-300">
-                            <Icon name="acao-excluir" size={18} /> Excluir
-                          </button>
-                        </div>
-                      </div>
-                    </div>
-                  </article>
-                );
-              })}
+              {filtered.map((t) => renderCard(t))}
 
               {visible < filteredAll.length && (
                 <div ref={sentinelRef} className="py-4 text-center text-xs text-slate-500">
