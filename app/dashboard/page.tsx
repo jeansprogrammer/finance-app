@@ -408,9 +408,10 @@ export default function Dashboard() {
       const { data: tx, error } = await supabase
         .from('transactions')
         .select('amount_cents, categories(name, bucket)')
-        .eq('type', 'expense')
-        .gte('date', start)
-        .lt('date', end);
+                .eq('type', 'expense')
+        .or(
+          `and(ref_month.gte.${start},ref_month.lt.${end}),and(ref_month.is.null,date.gte.${start},date.lt.${end})`
+        );
       if (error) {
         setErr(error.message);
         setLoading(false);

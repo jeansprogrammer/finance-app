@@ -5,8 +5,8 @@ import { useRouter } from 'next/navigation';
 import { supabase } from '@/lib/supabase';
 
 type Bank = { id: string; name: string; purpose: string | null; pix_key: string | null };
-type DbCard = { id: string; bank_id: string; name_on_card: string; last4: string; expiry: string; limit_cents: number; parent_card_id: string | null };
-type Draft = { id?: string; key: string; virtual: boolean; parentKey: string; name_on_card: string; last4: string; expiry: string; limit: string };
+type DbCard = { id: string; bank_id: string; name_on_card: string; last4: string; expiry: string; limit_cents: number; parent_card_id: string | null; closing_day: number | null };
+type Draft = { id?: string; key: string; virtual: boolean; parentKey: string; name_on_card: string; last4: string; expiry: string; limit: string; closing: string };
 type Form = { id?: string; name: string; purpose: string; pix: string; cards: Draft[] };
 
 const FIELD =
@@ -25,6 +25,7 @@ const emptyCard = (virtual = false, parentKey = ''): Draft => ({
   last4: '',
   expiry: '',
   limit: '',
+    closing: '',
 });
 
 export default function BancosPage() {
@@ -45,7 +46,7 @@ export default function BancosPage() {
     const start = `${n.getFullYear()}-${String(n.getMonth() + 1).padStart(2, '0')}-01`;
     const [b, c, t] = await Promise.all([
       supabase.from('banks').select('id, name, purpose, pix_key').order('name'),
-      supabase.from('cards').select('id, bank_id, name_on_card, last4, expiry, limit_cents, parent_card_id').order('created_at'),
+            supabase.from('cards').select('id, bank_id, name_on_card, last4, expiry, limit_cents, parent_card_id, closing_day').order('created_at'),
       supabase
         .from('transactions')
         .select('card_id, amount_cents')
@@ -97,6 +98,7 @@ export default function BancosPage() {
                 expiry: c.expiry,
                 limit: c.parent_card_id ? '' : (c.limit_cents / 100).toFixed(2).replace('.', ','),
                 key: c.id,
+                closing: c.closing_day ? String(c.closing_day) : '',
                 virtual: !!c.parent_card_id,
                 parentKey: c.parent_card_id ?? '',
               })),
@@ -146,6 +148,12 @@ export default function BancosPage() {
       }
       const l = Number(c.limit.replace(',', '.'));
       if (!Number.isFinite(l) || l < 0 || c.limit === '') return setMsg('Informe o limite total do cartão.');
+
+      if (c.closing !== '') {
+        const d = Number(c.closing);
+        if (!Number.isInteger(d) || d < 1 || d > 31) return setMsg('Dia do fechamento deve ser de 1 a 31.');
+      }
+
     }
     setSaving(true);
     setMsg('');
@@ -182,6 +190,10 @@ export default function BancosPage() {
       expiry: c.expiry,
       limit_cents: c.virtual ? 0 : Math.round(Number(c.limit.replace(',', '.')) * 100),
       parent_card_id: c.virtual ? idOf[c.parentKey] ?? null : null,
+            closing_day: (() => {
+        const src = c.virtual ? form.cards.find((p) => !p.virtual && p.key === c.parentKey) : c;
+        return src && src.closing ? Number(src.closing) : null;
+      })(),
     });
     for (const c of form.cards.filter((c) => !c.virtual)) {
       if (c.id) {
@@ -300,6 +312,7 @@ export default function BancosPage() {
                     <span className="text-slate-400">Val. {c.expiry}</span>
                   </div>
                   <p className="text-xs uppercase tracking-wide text-slate-400">{c.name_on_card}</p>
+                  {c.closing_day && <p className="text-xs text-slate-400">Fatura fecha dia {c.closing_day}</p>}
                   <div className="h-2 overflow-hidden rounded-full bg-white/10">
                     <div className={`h-full ${pct > 85 ? 'bg-red-400' : 'bg-emerald-400'}`} style={{ width: `${pct}%` }} />
                   </div>
@@ -440,7 +453,18 @@ export default function BancosPage() {
                       </select>
                     </div>
                   ) : (
-                    <input inputMode="decimal" value={c.limit} onChange={(e) => setCard(i, { limit: e.target.value })} placeholder="Limite total (R$)" className={FIELD} />
+                                        <div className="grid grid-cols-2 gap-3">
+                      <input inputMode="decimal" value={c.limit} onChange={(e) => setCard(i, { limit: e.target.value })} placeholder="Limite total (R$)" className={FIELD} />
+                      <input
+                        inputMode="numeric"
+                        maxLength={2}
+                        value={c.closing}
+                        onChange={(e) => setCard(i, { closing: e.target.value.replace(/\D/g, '') })}
+                        placeholder="Dia do fechamento"
+                        aria-label="Dia do fechamento da fatura"
+                        className={FIELD}
+                      />
+                    </div>
                   )}
                 </div>
               ))}

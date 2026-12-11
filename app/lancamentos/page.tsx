@@ -178,8 +178,7 @@ export default function Lancamentos() {
     const { data, error } = await supabase
       .from('transactions')
       .select('*, categories(name, bucket)')
-      .gte(COL.date, start)
-      .lt(COL.date, end)
+      .eq('ref_month', start)
       .order(COL.date, { ascending: false });
     if (error) setMsg('Erro: ' + error.message);
     else {
@@ -1219,6 +1218,11 @@ export default function Lancamentos() {
 
                         <div className="mt-1.5 flex flex-wrap items-center gap-2 text-xs">
                           <span className="text-slate-400">
+                            {t.ref_month && String(t.ref_month).slice(0, 7) !== String(t[COL.date]).slice(0, 7) && (
+                              <span className="text-slate-500">
+                                · Fatura de {new Date(t.ref_month + 'T00:00:00').toLocaleDateString('pt-BR', { month: 'long' })}
+                              </span>
+                            )}
                             {new Date(t[COL.date] + 'T00:00:00').toLocaleDateString('pt-BR')}
                           </span>
                           {isIncome ? (
