@@ -5,14 +5,13 @@ import { useRouter } from 'next/navigation';
 import { supabase } from '@/lib/supabase';
 import Icon from '@/components/Icon';
 
-type Bucket = 'essential' | 'investment' | 'free';
+type Bucket = 'essential' | 'free';
 type Kind = 'expense' | 'income';
 type Cat = { id: string; name: string; bucket: Bucket; kind: string | null };
 
 const BUCKETS: { key: Bucket; label: string; cls: string; icon: string }[] = [
   { key: 'essential', label: 'Essencial', cls: 'bg-blue-500/15 text-blue-300', icon: 'bucket-essencial' },
   { key: 'free', label: 'Livre', cls: 'bg-amber-500/15 text-amber-300', icon: 'bucket-livre' },
-  { key: 'investment', label: 'Investimento', cls: 'bg-emerald-500/15 text-emerald-300', icon: 'bucket-investimento' },
 ];
 
 const input =
@@ -107,7 +106,7 @@ export default function Categorias() {
     setMsg('');
     setEditing(c);
     setEditName(c.name);
-    setEditBucket(c.bucket);
+    setEditBucket(c.bucket === 'free' ? 'free' : 'essential');
   }
 
   async function saveEdit(e: React.FormEvent) {
@@ -241,7 +240,7 @@ export default function Categorias() {
           {!isIncome && (
             <div>
               <span className={label}>Grupo</span>
-              <div className="grid grid-cols-3 gap-2 rounded-xl bg-white/5 p-1">
+              <div className="grid grid-cols-2 gap-2 rounded-xl bg-white/5 p-1">
                 {BUCKETS.map((b) => (
                   <button
                     key={b.key}
@@ -340,7 +339,7 @@ export default function Categorias() {
             {(editing.kind ?? 'expense') !== 'income' && (
               <div>
                 <span className={label}>Grupo</span>
-                <div className="grid grid-cols-3 gap-2 rounded-xl bg-white/5 p-1">
+                <div className="grid grid-cols-2 gap-2 rounded-xl bg-white/5 p-1">
                   {BUCKETS.map((b) => (
                     <button
                       key={b.key}

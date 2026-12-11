@@ -1,4 +1,12 @@
 'use client';
+/*
+  RODE ANTES NO SQL EDITOR:
+
+  alter table public.recurring_transactions
+    add column if not exists bank_id uuid references public.banks(id) on delete set null,
+    add column if not exists card_id uuid references public.cards(id) on delete set null,
+    add column if not exists variable_amount boolean not null default false;
+*/
 import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { supabase } from '@/lib/supabase';
@@ -7,6 +15,14 @@ import { brl, usePrivacy } from '@/lib/privacy';
 import EyeToggle from '@/components/EyeToggle';
 
 type Cat = { id: string | number; name: string; kind?: string; bucket?: string };
+type Bank = { id: string; name: string };
+type CardRow = {
+  id: string;
+  bank_id: string;
+  name_on_card: string;
+  last4: string;
+  parent_card_id: string | null;
+};
 type Rec = {
   id: string;
   description: string;
@@ -17,6 +33,9 @@ type Rec = {
   active: boolean;
   last_generated_month: string | null;
   type?: string;
+  bank_id?: string | null;
+  card_id?: string | null;
+  variable_amount?: boolean | null;
   categories?: { name: string; bucket?: string } | { name: string; bucket?: string }[] | null;
 };
 
@@ -25,6 +44,7 @@ const PAY_LABEL: Record<string, string> = {
   debito: 'Débito',
   pix: 'Pix',
   dinheiro: 'Dinheiro',
+  boleto: 'Boleto',
 };
 const PAY_INCOME: Record<string, string> = {
   conta_salario: 'Conta salário',
@@ -32,9 +52,11 @@ const PAY_INCOME: Record<string, string> = {
   dinheiro: 'Dinheiro',
 };
 const ALL_PAY: Record<string, string> = { ...PAY_LABEL, ...PAY_INCOME };
+const CARD_PAY = ['credito', 'debito'];
 const PAGE_SIZE = 10;
 const pad = (n: number) => String(n).padStart(2, '0');
 const monthStart = (d = new Date()) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-01`;
+const fmtInput = (cents: number) => (cents / 100).toFixed(2).replace('.', ',');
 
 function dateForDay(day: number) {
   const now = new Date();
@@ -47,10 +69,38 @@ const input =
 const select = input + ' appearance-none';
 const label = 'mb-1 block text-xs font-medium uppercase tracking-wide text-slate-400';
 
+function VarToggle({ on, onChange }: { on: boolean; onChange: (v: boolean) => void }) {
+  return (
+    <div className="flex items-center justify-between gap-3 rounded-xl bg-white/5 px-4 py-3">
+      <div className="min-w-0">
+        <p className="text-sm font-medium">Valor varia todo mês</p>
+        <p className="text-xs text-slate-400">
+          O valor acima é só uma estimativa. Você informa o valor real ao gerar do mês.
+        </p>
+      </div>
+      <button
+        type="button"
+        role="switch"
+        aria-checked={on}
+        aria-label="Valor varia todo mês"
+        onClick={() => onChange(!on)}
+        className={`relative h-6 w-11 shrink-0 rounded-full transition ${on ? 'bg-emerald-500' : 'bg-white/15'}`}
+      >
+        <span
+          className={`absolute top-0.5 h-5 w-5 rounded-full bg-white transition-all ${on ? 'left-[22px]' : 'left-0.5'}`}
+        />
+      </button>
+    </div>
+  );
+}
+
 export default function Recorrentes() {
   usePrivacy();
   const [cats, setCats] = useState<Cat[]>([]);
+  const [banks, setBanks] = useState<Bank[]>([]);
+  const [cards, setCards] = useState<CardRow[]>([]);
   const [recs, setRecs] = useState<Rec[]>([]);
+  const [monthKeys, setMonthKeys] = useState<Set<string>>(new Set());
   const [loading, setLoading] = useState(true);
   const [open, setOpen] = useState(false);
   const [desc, setDesc] = useState('');
@@ -59,6 +109,7 @@ export default function Recorrentes() {
   const [cat, setCat] = useState('');
   const [pay, setPay] = useState('credito');
   const [kind, setKind] = useState<'expense' | 'income'>('expense');
+  const [variable, setVariable] = useState(false);
   const [msg, setMsg] = useState('');
   const [bucketFilter, setBucketFilter] = useState<'all' | 'essential' | 'free'>('all');
   const [catFilter, setCatFilter] = useState('all');
@@ -68,10 +119,25 @@ export default function Recorrentes() {
   const [filterOpen, setFilterOpen] = useState(false);
   const [visible, setVisible] = useState(PAGE_SIZE);
   const sentinelRef = useRef<HTMLDivElement | null>(null);
-  const [editRec, setEditRec] = useState<Rec | null>(null);
-  const [editDay, setEditDay] = useState('1');
   const [delRec, setDelRec] = useState<Rec | null>(null);
   const [deleting, setDeleting] = useState(false);
+
+  // Edição completa
+  const [editRec, setEditRec] = useState<Rec | null>(null);
+  const [eKind, setEKind] = useState<'expense' | 'income'>('expense');
+  const [eDesc, setEDesc] = useState('');
+  const [eAmount, setEAmount] = useState('');
+  const [eDay, setEDay] = useState('1');
+  const [eCat, setECat] = useState('');
+  const [ePay, setEPay] = useState('credito');
+  const [eBank, setEBank] = useState('');
+  const [eCard, setECard] = useState('');
+  const [eVariable, setEVariable] = useState(false);
+
+  // Valores do mês (recorrências variáveis)
+  const [varOpen, setVarOpen] = useState(false);
+  const [varValues, setVarValues] = useState<Record<string, string>>({});
+  const [varErr, setVarErr] = useState('');
 
   const start = monthStart();
   const monthLabel = new Date().toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' });
@@ -79,12 +145,34 @@ export default function Recorrentes() {
   const load = useCallback(async () => {
     const { data: c } = await supabase.from('categories').select('id, name, bucket, kind').order('name');
     setCats((c as Cat[]) ?? []);
+    const { data: b } = await supabase.from('banks').select('id, name').order('name');
+    setBanks((b as Bank[]) ?? []);
+    const { data: cd } = await supabase
+      .from('cards')
+      .select('id, bank_id, name_on_card, last4, parent_card_id')
+      .order('name_on_card');
+    setCards((cd as CardRow[]) ?? []);
     const { data, error } = await supabase
       .from('recurring_transactions')
       .select('*, categories(name, bucket)')
       .order('day_of_month');
     if (error) setMsg('Erro: ' + error.message);
     else setRecs((data as Rec[]) ?? []);
+    const now = new Date();
+    const nextMonth = monthStart(new Date(now.getFullYear(), now.getMonth() + 1, 1));
+    const { data: tx } = await supabase
+      .from('transactions')
+      .select('type, description')
+      .gte('date', monthStart())
+      .lt('date', nextMonth);
+    setMonthKeys(
+      new Set(
+        (tx ?? []).map(
+          (t: { type: string | null; description: string | null }) =>
+            `${t.type ?? 'expense'}|${(t.description ?? '').trim().toLowerCase()}`
+        )
+      )
+    );
     setLoading(false);
   }, []);
 
@@ -96,9 +184,12 @@ export default function Recorrentes() {
     return () => clearTimeout(t);
   }, [msg]);
 
-  const pending = recs.filter(
-    (r) => r.active && (!r.last_generated_month || r.last_generated_month < start)
-  );
+  const keyOf = (r: Rec) => `${r.type ?? 'expense'}|${r.description.trim().toLowerCase()}`;
+  const isDone = (r: Rec) =>
+    (!!r.last_generated_month && r.last_generated_month >= start) || monthKeys.has(keyOf(r));
+  const pending = recs.filter((r) => r.active && !isDone(r));
+  const variablePending = pending.filter((r) => r.variable_amount);
+  const fixedPending = pending.filter((r) => !r.variable_amount);
   const isInc = (r: Rec) => r.type === 'income';
   const sumOf = (list: Rec[]) => list.reduce((s, r) => s + r.amount_cents, 0) / 100;
   const activeRecs = recs.filter((r) => r.active);
@@ -107,9 +198,18 @@ export default function Recorrentes() {
   const pendingInc = pending.filter(isInc).length;
   const pendingExp = pending.length - pendingInc;
   const catOptions = cats.filter((c) => (kind === 'income' ? c.kind === 'income' : c.kind !== 'income'));
+  const eCatOptions = cats.filter((c) => (eKind === 'income' ? c.kind === 'income' : c.kind !== 'income'));
+  const eCardOptions = cards.filter((c) => c.bank_id === eBank);
+
+  const bankName = (id?: string | null) => banks.find((b) => b.id === id)?.name;
+  const cardLabel = (id?: string | null) => {
+    const c = cards.find((x) => x.id === id);
+    return c ? `${c.name_on_card} •••• ${c.last4}${c.parent_card_id ? ' virtual' : ''}` : '';
+  };
 
   function reset() {
     setDesc(''); setAmount(''); setDay('1'); setCat(''); setPay('credito'); setKind('expense');
+    setVariable(false);
     setOpen(false);
   }
 
@@ -133,6 +233,7 @@ export default function Recorrentes() {
       category_id: cat,
       payment_method: pay,
       day_of_month: d,
+      variable_amount: variable,
     });
     if (error) return setMsg('Erro: ' + error.message);
     reset();
@@ -161,20 +262,46 @@ export default function Recorrentes() {
 
   function openEdit(r: Rec) {
     setEditRec(r);
-    setEditDay(String(r.day_of_month));
+    setEKind(isInc(r) ? 'income' : 'expense');
+    setEDesc(r.description);
+    setEAmount(fmtInput(r.amount_cents));
+    setEDay(String(r.day_of_month));
+    setECat(r.category_id != null ? String(r.category_id) : '');
+    setEPay(r.payment_method);
+    setEBank(r.bank_id ?? '');
+    setECard(r.card_id ?? '');
+    setEVariable(!!r.variable_amount);
   }
 
   async function saveEdit(e: React.FormEvent) {
     e.preventDefault();
     if (!editRec) return;
-    const d = Number(editDay);
+    const value = Number(eAmount.replace(',', '.'));
+    if (!eDesc.trim()) return setMsg('Erro: informe a descrição.');
+    if (!value || value <= 0) return setMsg('Erro: informe um valor válido.');
+    if (!eCat) return setMsg('Erro: escolha uma categoria.');
+    const d = Number(eDay);
     if (!Number.isInteger(d) || d < 1 || d > 31) return setMsg('Erro: o dia deve ser de 1 a 31.');
+
+    const useCard = eKind === 'expense' && CARD_PAY.includes(ePay) && !!eBank && !!eCard;
     setMsg('Salvando...');
     const { error } = await supabase
-      .from('recurring_transactions').update({ day_of_month: d }).eq('id', editRec.id);
+      .from('recurring_transactions')
+      .update({
+        type: eKind,
+        description: eDesc.trim(),
+        amount_cents: Math.round(value * 100),
+        category_id: eCat,
+        payment_method: ePay,
+        day_of_month: d,
+        bank_id: eBank || null,
+        card_id: useCard ? eCard : null,
+        variable_amount: eVariable,
+      })
+      .eq('id', editRec.id);
     if (error) return setMsg('Erro: ' + error.message);
     setEditRec(null);
-    setMsg('Dia atualizado ✅');
+    setMsg('Recorrência atualizada ✅');
     load();
   }
 
@@ -230,32 +357,34 @@ export default function Recorrentes() {
 
   // Fecha os pop-ups com Esc
   useEffect(() => {
-    if (!filterOpen && !editRec && !delRec) return;
+    if (!filterOpen && !editRec && !delRec && !varOpen) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         setFilterOpen(false);
         setEditRec(null);
         setDelRec(null);
+        setVarOpen(false);
       }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [filterOpen, editRec, delRec]);
+  }, [filterOpen, editRec, delRec, varOpen]);
 
-  async function generate() {
-    if (pending.length === 0) return setMsg('Nada pendente neste mês.');
+  async function generate(items: { r: Rec; cents: number }[]) {
     setMsg('Gerando...');
     const { data: u } = await supabase.auth.getUser();
     if (!u.user) return setMsg('Erro: faça login.');
 
-    const rows = pending.map((r) => ({
+    const rows = items.map(({ r, cents }) => ({
       user_id: u.user!.id,
       type: r.type ?? 'expense',
       date: dateForDay(r.day_of_month),
       description: r.description,
-      amount_cents: r.amount_cents,
+      amount_cents: cents,
       category_id: r.category_id,
       payment_method: r.payment_method,
+      bank_id: r.bank_id ?? null,
+      card_id: r.card_id ?? null,
     }));
     const { error } = await supabase.from('transactions').insert(rows);
     if (error) return setMsg('Erro: ' + error.message);
@@ -263,11 +392,41 @@ export default function Recorrentes() {
     const { error: e2 } = await supabase
       .from('recurring_transactions')
       .update({ last_generated_month: start })
-      .in('id', pending.map((r) => r.id));
+      .in('id', items.map(({ r }) => r.id));
     if (e2) return setMsg('Erro: lançamentos criados, mas falhou ao marcar: ' + e2.message);
 
     setMsg(`${rows.length} lançamento(s) gerado(s) ✅`);
     load();
+  }
+
+  function openGenerate() {
+    if (pending.length === 0) return setMsg('Nada pendente neste mês.');
+    if (variablePending.length === 0) {
+      generate(pending.map((r) => ({ r, cents: r.amount_cents })));
+      return;
+    }
+    setVarValues({});
+    setVarErr('');
+    setVarOpen(true);
+  }
+
+  function confirmVariable(e: React.FormEvent) {
+    e.preventDefault();
+    const items: { r: Rec; cents: number }[] = [];
+    for (const r of pending) {
+      if (r.variable_amount) {
+        const raw = (varValues[r.id] ?? '').trim();
+        if (!raw) continue; // em branco: continua pendente
+        const v = Number(raw.replace(',', '.'));
+        if (!Number.isFinite(v) || v <= 0) return setVarErr(`Valor inválido em "${r.description}".`);
+        items.push({ r, cents: Math.round(v * 100) });
+      } else {
+        items.push({ r, cents: r.amount_cents });
+      }
+    }
+    if (items.length === 0) return setVarErr('Informe ao menos um valor.');
+    setVarOpen(false);
+    generate(items);
   }
 
   const isError = msg.startsWith('Erro');
@@ -299,13 +458,12 @@ export default function Recorrentes() {
           </button>
         </header>
 
-
         {/* Aviso */}
         {msg && (
           <div
             className={`rounded-xl border px-4 py-3 text-sm ${isError
-                ? 'border-red-400/30 bg-red-500/10 text-red-300'
-                : 'border-emerald-400/30 bg-emerald-500/10 text-emerald-300'
+              ? 'border-red-400/30 bg-red-500/10 text-red-300'
+              : 'border-emerald-400/30 bg-emerald-500/10 text-emerald-300'
               }`}
           >
             <span className="flex items-center gap-2">
@@ -342,8 +500,12 @@ export default function Recorrentes() {
             </div>
           </div>
 
+          <p className="text-[11px] text-slate-400">
+            Os totais usam o valor estimado das recorrências de valor variável.
+          </p>
+
           <button
-            onClick={generate}
+            onClick={openGenerate}
             disabled={pending.length === 0}
             className="w-full rounded-xl bg-emerald-500 py-3.5 text-sm font-semibold text-slate-950 shadow-lg shadow-emerald-500/20 transition hover:bg-emerald-400 disabled:cursor-not-allowed disabled:opacity-40 disabled:shadow-none"
           >
@@ -355,9 +517,14 @@ export default function Recorrentes() {
               )
               : `Gerar do mês (${pending.length} pendente${pending.length === 1 ? '' : 's'})`}
           </button>
+          {variablePending.length > 0 && (
+            <p className="-mt-2 text-center text-xs text-amber-200">
+              {variablePending.length} com valor variável: você informa o valor ao gerar.
+            </p>
+          )}
         </section>
 
-        {/* Formulário */}
+        {/* Formulário de nova recorrência */}
         {open && (
           <form
             onSubmit={add}
@@ -376,10 +543,10 @@ export default function Recorrentes() {
                     setPay(k === 'income' ? 'conta_salario' : 'credito');
                   }}
                   className={`rounded-lg py-2.5 text-sm font-semibold transition ${kind === k
-                      ? k === 'expense'
-                        ? 'bg-red-500 text-white'
-                        : 'bg-emerald-500 text-slate-950'
-                      : 'text-slate-300 hover:bg-white/5'
+                    ? k === 'expense'
+                      ? 'bg-red-500 text-white'
+                      : 'bg-emerald-500 text-slate-950'
+                    : 'text-slate-300 hover:bg-white/5'
                     }`}
                 >
                   {k === 'expense' ? 'Despesa' : 'Receita'}
@@ -395,7 +562,7 @@ export default function Recorrentes() {
 
             <div className="grid grid-cols-2 gap-3">
               <div>
-                <span className={label}>Valor (R$)</span>
+                <span className={label}>{variable ? 'Valor estimado (R$)' : 'Valor (R$)'}</span>
                 <input placeholder="0,00" inputMode="decimal" value={amount}
                   onChange={(e) => setAmount(e.target.value)} className={input} />
               </div>
@@ -405,6 +572,8 @@ export default function Recorrentes() {
                   onChange={(e) => setDay(e.target.value)} className={input} />
               </div>
             </div>
+
+            <VarToggle on={variable} onChange={setVariable} />
 
             <div>
               <span className={label}>Categoria</span>
@@ -418,7 +587,7 @@ export default function Recorrentes() {
 
             <div>
               <span className={label}>Pagamento</span>
-              <div className={`grid ${kind === 'income' ? 'grid-cols-3' : 'grid-cols-4'} gap-2 rounded-xl bg-white/5 p-1`}>
+              <div className={`grid ${kind === 'income' ? 'grid-cols-3' : 'grid-cols-5'} gap-2 rounded-xl bg-white/5 p-1`}>
                 {Object.entries(kind === 'income' ? PAY_INCOME : PAY_LABEL).map(([k, v]) => (
                   <button
                     key={k}
@@ -446,7 +615,76 @@ export default function Recorrentes() {
           </form>
         )}
 
-        {/* Pop-up de edição */}
+        {/* Pop-up: informar valores do mês */}
+        {varOpen && (
+          <div
+            className="fixed inset-0 z-[80] flex items-center justify-center bg-black/60 p-4 pb-24 backdrop-blur-sm"
+            onClick={() => setVarOpen(false)}
+          >
+            <form
+              onSubmit={confirmVariable}
+              onClick={(e) => e.stopPropagation()}
+              className="max-h-full w-full max-w-md space-y-4 overflow-y-auto overflow-x-hidden rounded-2xl border border-white/10 bg-slate-900 p-5 shadow-2xl"
+            >
+              <div className="flex items-center gap-3">
+                <Icon name="nav-recorrentes" size={40} />
+                <div className="min-w-0">
+                  <h2 className="font-semibold">Valores de {monthLabel}</h2>
+                  <p className="text-xs text-slate-400">
+                    Informe o valor real de cada uma. Em branco, continua pendente.
+                  </p>
+                </div>
+              </div>
+
+              {varErr && (
+                <div className="rounded-xl border border-red-400/30 bg-red-500/10 px-4 py-2.5 text-sm text-red-300">
+                  {varErr}
+                </div>
+              )}
+
+              <div className="space-y-3">
+                {variablePending.map((r) => (
+                  <div key={r.id} className="rounded-xl bg-white/5 p-3">
+                    <div className="mb-2 flex items-start justify-between gap-2">
+                      <p className="min-w-0 truncate text-sm font-medium">{r.description}</p>
+                      <span className="shrink-0 text-xs text-slate-400">
+                        Dia {r.day_of_month} · estimado {brl(r.amount_cents / 100)}
+                      </span>
+                    </div>
+                    <input
+                      inputMode="decimal"
+                      placeholder={fmtInput(r.amount_cents)}
+                      value={varValues[r.id] ?? ''}
+                      onChange={(e) => setVarValues((v) => ({ ...v, [r.id]: e.target.value }))}
+                      className={input}
+                      aria-label={`Valor de ${r.description}`}
+                    />
+                  </div>
+                ))}
+              </div>
+
+              {fixedPending.length > 0 && (
+                <p className="text-xs text-slate-400">
+                  {fixedPending.length} recorrência{fixedPending.length === 1 ? '' : 's'} de valor fixo
+                  {fixedPending.length === 1 ? ' será gerada' : ' serão geradas'} junto.
+                </p>
+              )}
+
+              <div className="flex gap-2 pt-1">
+                <button type="submit"
+                  className="flex-1 rounded-xl bg-emerald-500 py-3 text-sm font-semibold text-slate-950 transition hover:bg-emerald-400">
+                  Gerar
+                </button>
+                <button type="button" onClick={() => setVarOpen(false)}
+                  className="rounded-xl border border-white/10 px-5 text-sm text-slate-300 transition hover:bg-white/5">
+                  Cancelar
+                </button>
+              </div>
+            </form>
+          </div>
+        )}
+
+        {/* Pop-up de edição completa */}
         {editRec && (
           <div
             className="fixed inset-0 z-[80] flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm"
@@ -455,38 +693,134 @@ export default function Recorrentes() {
             <form
               onSubmit={saveEdit}
               onClick={(e) => e.stopPropagation()}
-              className="w-full max-w-sm space-y-4 rounded-2xl border border-white/10 bg-slate-900 p-5 shadow-2xl"
+              className="max-h-[90vh] w-full max-w-md space-y-4 overflow-y-auto overflow-x-hidden rounded-2xl border border-white/10 bg-slate-900 p-5 shadow-2xl"
             >
               <div className="flex items-center gap-3">
                 <Icon name="nav-recorrentes" size={40} />
-                <div className="min-w-0">
-                  <h2 className="font-semibold">Editar recorrência</h2>
-                  <p className="truncate text-xs text-slate-400">
-                    {editRec.description} · {brl(editRec.amount_cents / 100)}
-                  </p>
+                <h2 className="font-semibold">Editar recorrência</h2>
+              </div>
+
+              {isError && (
+                <div className="rounded-xl border border-red-400/30 bg-red-500/10 px-4 py-2.5 text-sm text-red-300">
+                  {msg}
+                </div>
+              )}
+
+              <div className="grid grid-cols-2 gap-2 rounded-xl bg-white/5 p-1">
+                {(['expense', 'income'] as const).map((k) => (
+                  <button
+                    key={k}
+                    type="button"
+                    onClick={() => {
+                      if (k === eKind) return;
+                      setEKind(k);
+                      setECat('');
+                      setEPay(k === 'income' ? 'conta_salario' : 'credito');
+                      setECard('');
+                    }}
+                    className={`rounded-lg py-2.5 text-sm font-semibold transition ${eKind === k
+                      ? k === 'expense'
+                        ? 'bg-red-500 text-white'
+                        : 'bg-emerald-500 text-slate-950'
+                      : 'text-slate-300 hover:bg-white/5'
+                      }`}
+                  >
+                    {k === 'expense' ? 'Despesa' : 'Receita'}
+                  </button>
+                ))}
+              </div>
+
+              <div>
+                <span className={label}>Descrição</span>
+                <input value={eDesc} onChange={(e) => setEDesc(e.target.value)} className={input} />
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <span className={label}>{eVariable ? 'Valor estimado (R$)' : 'Valor (R$)'}</span>
+                  <input inputMode="decimal" value={eAmount}
+                    onChange={(e) => setEAmount(e.target.value)} className={input} />
+                </div>
+                <div>
+                  <span className={label}>Dia do mês</span>
+                  <input type="number" min={1} max={31} value={eDay}
+                    onChange={(e) => setEDay(e.target.value)} className={input} />
+                </div>
+              </div>
+              <p className="-mt-2 text-xs text-slate-400">
+                Vale para os próximos lançamentos. O que já foi gerado neste mês não muda.
+              </p>
+
+              <VarToggle on={eVariable} onChange={setEVariable} />
+
+              <div>
+                <span className={label}>Categoria</span>
+                <select value={eCat} onChange={(e) => setECat(e.target.value)} className={select}>
+                  <option value="" className="text-black">Selecione...</option>
+                  {eCatOptions.map((c) => (
+                    <option key={c.id} value={String(c.id)} className="text-black">{c.name}</option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <span className={label}>Pagamento</span>
+                <div className={`grid ${eKind === 'income' ? 'grid-cols-3' : 'grid-cols-5'} gap-2 rounded-xl bg-white/5 p-1`}>
+                  {Object.entries(eKind === 'income' ? PAY_INCOME : PAY_LABEL).map(([k, v]) => (
+                    <button
+                      key={k}
+                      type="button"
+                      onClick={() => {
+                        setEPay(k);
+                        if (!CARD_PAY.includes(k)) setECard('');
+                      }}
+                      className={`rounded-lg py-2 text-xs font-medium transition sm:text-sm ${ePay === k ? 'bg-emerald-500 text-slate-950' : 'text-slate-300 hover:bg-white/5'
+                        }`}
+                    >
+                      {v}
+                    </button>
+                  ))}
                 </div>
               </div>
 
               <div>
-                <span className={label}>Dia do mês</span>
-                <input
-                  type="number"
-                  min={1}
-                  max={31}
-                  value={editDay}
-                  onChange={(e) => setEditDay(e.target.value)}
-                  className={input}
-                  autoFocus
-                />
-                <p className="mt-1 text-xs text-slate-400">
-                  Vale para os próximos lançamentos. O que já foi gerado neste mês não muda.
-                </p>
+                <span className={label}>Banco</span>
+                <select
+                  value={eBank}
+                  onChange={(e) => {
+                    setEBank(e.target.value);
+                    setECard('');
+                  }}
+                  className={select}
+                >
+                  <option value="" className="text-black">Nenhum</option>
+                  {banks.map((b) => (
+                    <option key={b.id} value={b.id} className="text-black">{b.name}</option>
+                  ))}
+                </select>
               </div>
+
+              {eKind === 'expense' && CARD_PAY.includes(ePay) && eBank && (
+                <div>
+                  <span className={label}>Cartão</span>
+                  <select value={eCard} onChange={(e) => setECard(e.target.value)} className={select}>
+                    <option value="" className="text-black">Nenhum</option>
+                    {eCardOptions.map((c) => (
+                      <option key={c.id} value={c.id} className="text-black">
+                        {c.name_on_card} •••• {c.last4}{c.parent_card_id ? ' virtual' : ''}
+                      </option>
+                    ))}
+                  </select>
+                  {eCardOptions.length === 0 && (
+                    <p className="mt-1 text-xs text-slate-400">Esse banco não tem cartões cadastrados.</p>
+                  )}
+                </div>
+              )}
 
               <div className="flex gap-2 pt-1">
                 <button type="submit"
                   className="flex-1 rounded-xl bg-emerald-500 py-3 text-sm font-semibold text-slate-950 transition hover:bg-emerald-400">
-                  Atualizar
+                  Salvar
                 </button>
                 <button type="button" onClick={() => setEditRec(null)}
                   className="rounded-xl border border-white/10 px-5 text-sm text-slate-300 transition hover:bg-white/5">
@@ -670,12 +1004,17 @@ export default function Recorrentes() {
             <>
               {pageItems.map((r) => {
                 const c = Array.isArray(r.categories) ? r.categories[0] : r.categories;
-                const done = !!r.last_generated_month && r.last_generated_month >= start;
+                const done = isDone(r);
+                const isVar = !!r.variable_amount;
                 const st = !r.active
                   ? { text: 'Desativado', cls: 'bg-white/10 text-slate-300' }
                   : done
                     ? { text: 'Gerado', cls: 'bg-emerald-500/15 text-emerald-300' }
-                    : { text: 'Pendente', cls: 'bg-amber-500/15 text-amber-300' };
+                    : isVar
+                      ? { text: 'Aguardando valor', cls: 'bg-amber-500/15 text-amber-300' }
+                      : { text: 'Pendente', cls: 'bg-amber-500/15 text-amber-300' };
+                const bName = bankName(r.bank_id);
+                const cName = cardLabel(r.card_id);
                 return (
                   <article key={r.id}
                     className={`rounded-2xl border border-white/10 bg-slate-900 p-4 transition hover:border-white/20 ${r.active ? '' : 'opacity-60'
@@ -688,18 +1027,29 @@ export default function Recorrentes() {
                         <div className="flex items-start justify-between gap-2">
                           <h3 className="truncate font-semibold">{r.description}</h3>
                           <span className={`shrink-0 font-bold ${isInc(r) ? 'text-emerald-300' : ''}`}>
-                            {isInc(r) ? '+' : ''}{brl(r.amount_cents / 100)}
+                            {isVar ? '≈ ' : ''}{isInc(r) ? '+' : ''}{brl(r.amount_cents / 100)}
                           </span>
                         </div>
                         <p className="text-xs text-slate-400">
                           Todo dia {r.day_of_month} · {c?.name ?? '—'} · {ALL_PAY[r.payment_method] ?? r.payment_method}
                         </p>
+                        {(bName || cName) && (
+                          <p className="mt-0.5 flex items-center gap-1 truncate text-xs text-slate-400">
+                            <Icon name={cName ? 'acao-cartao' : 'perfil-bancos'} size={14} />
+                            <span className="truncate">{[bName, cName].filter(Boolean).join(' · ')}</span>
+                          </p>
+                        )}
 
-                        <div className="mt-2">
+                        <div className="mt-2 flex flex-wrap items-center gap-2">
                           <span className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-medium ${st.cls}`}>
                             {st.text === 'Gerado' && <Icon name="acao-sucesso" size={14} />}
                             {st.text}
                           </span>
+                          {isVar && (
+                            <span className="inline-flex items-center rounded-full bg-sky-500/15 px-2.5 py-1 text-xs font-medium text-sky-300">
+                              Valor variável
+                            </span>
+                          )}
                         </div>
 
                         <div className="mt-3 flex items-center justify-between gap-3 text-xs">

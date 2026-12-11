@@ -88,7 +88,7 @@ export default function BottomNav() {
         setDraft(d);
         setModal(d.kind);
       }
-    } catch {}
+    } catch { }
   }, [pathname]);
   useEffect(() => {
     if (!menu) return;
@@ -106,9 +106,8 @@ export default function BottomNav() {
         key={i.href}
         href={i.href}
         aria-current={active ? 'page' : undefined}
-        className={`flex flex-col items-center gap-0.5 py-2.5 text-[11px] font-medium transition ${
-          active ? 'text-emerald-400' : 'text-slate-400 hover:text-slate-200'
-        }`}
+        className={`flex flex-col items-center gap-0.5 py-2.5 text-[11px] font-medium transition ${active ? 'text-emerald-400' : 'text-slate-400 hover:text-slate-200'
+          }`}
       >
         <Icon name={i.icon} size={26} className={active ? 'rounded-lg' : 'rounded-lg opacity-70'} />
         {i.label}
@@ -330,6 +329,8 @@ function LaunchModal({ kind, draft, onClose }: { kind: Kind; draft: Draft | null
         payment_method: pay,
         day_of_month: Number(date.slice(8, 10)),
         last_generated_month: `${date.slice(0, 7)}-01`,
+        bank_id: base.bank_id,
+        card_id: base.card_id,
       });
       if (e2) {
         setSaving(false);
@@ -514,9 +515,8 @@ function LaunchModal({ kind, draft, onClose }: { kind: Kind; draft: Draft | null
                     key={k}
                     type="button"
                     onClick={() => setLiquidity(k)}
-                    className={`rounded-lg py-2 text-xs font-medium transition sm:text-sm ${
-                      liquidity === k ? 'bg-emerald-500 text-slate-950' : 'text-slate-300 hover:bg-white/5'
-                    }`}
+                    className={`rounded-lg py-2 text-xs font-medium transition sm:text-sm ${liquidity === k ? 'bg-emerald-500 text-slate-950' : 'text-slate-300 hover:bg-white/5'
+                      }`}
                   >
                     {v}
                   </button>
@@ -577,9 +577,8 @@ function LaunchModal({ kind, draft, onClose }: { kind: Kind; draft: Draft | null
                         setCurrent(1);
                       }
                     }}
-                    className={`rounded-lg py-2 text-xs font-medium transition sm:text-sm ${
-                      pay === k ? 'bg-emerald-500 text-slate-950' : 'text-slate-300 hover:bg-white/5'
-                    }`}
+                    className={`rounded-lg py-2 text-xs font-medium transition sm:text-sm ${pay === k ? 'bg-emerald-500 text-slate-950' : 'text-slate-300 hover:bg-white/5'
+                      }`}
                   >
                     {v}
                   </button>

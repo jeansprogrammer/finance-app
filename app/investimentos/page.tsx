@@ -4,8 +4,6 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { supabase } from '@/lib/supabase';
 import Icon from '@/components/Icon';
-import { brl, usePrivacy } from '@/lib/privacy';
-import EyeToggle from '@/components/EyeToggle';
 
 type Inv = {
   id: string;
@@ -23,6 +21,7 @@ type Inv = {
 type Bank = { id: string; name: string };
 
 const ALERT_DAYS = 30;
+const brl = (n: number) => n.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 const fmt = (d: string) => new Date(d + 'T00:00:00').toLocaleDateString('pt-BR');
 const todayStr = () => {
   const d = new Date();
@@ -38,7 +37,6 @@ const input =
 const label = 'mb-1 block text-xs font-medium uppercase tracking-wide text-slate-400';
 
 export default function Investimentos() {
-  usePrivacy();
   const [items, setItems] = useState<Inv[]>([]);
   const [open, setOpen] = useState(false);
   const [editing, setEditing] = useState<string | null>(null);
@@ -99,7 +97,7 @@ export default function Investimentos() {
       setNotes(d.notes ?? '');
       pendingBanks.current = d.banksBefore ?? [];
       setOpen(true);
-    } catch { }
+    } catch {}
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [load]);
 
@@ -230,24 +228,21 @@ export default function Investimentos() {
     <main className="min-h-screen bg-slate-950 text-slate-100">
       <div className="mx-auto max-w-2xl space-y-5 px-4 py-6 sm:px-6">
         {/* Cabeçalho */}
-        <header className="flex items-center justify-between">
-          <div>
-            <Link href="/dashboard" className="inline-flex items-center gap-1 text-xs text-slate-400 hover:text-slate-200">
-              <Icon name="arrow-left" size={16} /> Dashboard
-            </Link>
-            <h1 className="text-2xl font-bold tracking-tight">Investimentos</h1>
-          </div>
-          <EyeToggle />
+        <header>
+          <Link href="/dashboard" className="inline-flex items-center gap-1 text-xs text-slate-400 hover:text-slate-200">
+            <Icon name="arrow-left" size={16} /> Dashboard
+          </Link>
+          <h1 className="text-2xl font-bold tracking-tight">Investimentos</h1>
         </header>
-
 
         {/* Aviso */}
         {msg && (
           <div
-            className={`rounded-xl border px-4 py-3 text-sm ${isError
+            className={`rounded-xl border px-4 py-3 text-sm ${
+              isError
                 ? 'border-red-400/30 bg-red-500/10 text-red-300'
                 : 'border-emerald-400/30 bg-emerald-500/10 text-emerald-300'
-              }`}
+            }`}
           >
             <span className="flex items-center gap-2">
               {!isError && msg !== 'Salvando...' && <Icon name="acao-sucesso" size={20} />}
@@ -307,114 +302,115 @@ export default function Investimentos() {
         {/* Pop-up de atualização */}
         {open && (
           <div
-            className="fixed inset-0 z-50 flex items-end justify-center bg-black/60 p-4 backdrop-blur-sm sm:items-center"
+            className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 px-4 pt-4 pb-[calc(6rem+env(safe-area-inset-bottom))] backdrop-blur-sm"
             onClick={reset}
           >
-            <form
-              onSubmit={save}
-              onClick={(e) => e.stopPropagation()}
-              className="max-h-[90vh] w-full max-w-md space-y-4 overflow-y-auto rounded-2xl border border-white/10 bg-slate-900 p-5 shadow-2xl"
-            >
-              <h2 className="text-lg font-semibold">
-                {editing !== null ? 'Editar investimento' : 'Novo investimento'}
-              </h2>
+          <form
+            onSubmit={save}
+            onClick={(e) => e.stopPropagation()}
+            className="max-h-full w-full max-w-md space-y-4 overflow-y-auto overscroll-contain rounded-2xl border border-white/10 bg-slate-900 p-5 shadow-2xl"
+          >
+            <h2 className="text-lg font-semibold">
+              {editing !== null ? 'Editar investimento' : 'Novo investimento'}
+            </h2>
 
-              {isError && (
-                <p className="rounded-xl border border-red-400/30 bg-red-500/10 px-3 py-2 text-sm text-red-300">
-                  {msg}
-                </p>
-              )}
+            {isError && (
+              <p className="rounded-xl border border-red-400/30 bg-red-500/10 px-3 py-2 text-sm text-red-300">
+                {msg}
+              </p>
+            )}
 
+            <div>
+              <span className={label}>Nome</span>
+              <input placeholder="Ex.: CDB 120% CDI" value={name}
+                onChange={(e) => setName(e.target.value)} className={input} />
+            </div>
+
+            <div className="grid grid-cols-2 gap-3 [&>*]:min-w-0">
               <div>
-                <span className={label}>Nome</span>
-                <input placeholder="Ex.: CDB 120% CDI" value={name}
-                  onChange={(e) => setName(e.target.value)} className={input} />
-              </div>
-
-              <div className="grid grid-cols-2 gap-3 [&>*]:min-w-0">
-                <div>
-                  <span className={label}>Banco</span>
-                  <select
-                    value={bankId}
-                    onChange={(e) =>
-                      e.target.value === '__new__' ? goAddBank() : setBankId(e.target.value)
-                    }
-                    className={input}
-                  >
-                    <option value="" className="bg-slate-900">Selecione</option>
-                    {banks.map((b) => (
-                      <option key={b.id} value={b.id} className="bg-slate-900">{b.name}</option>
-                    ))}
-                    <option value="__new__" className="bg-slate-900">＋ Adicionar banco</option>
-                  </select>
-                  {banks.length === 0 && (
-                    <button type="button" onClick={goAddBank} className="mt-1 block text-xs text-emerald-300">
-                      Cadastre um banco primeiro
-                    </button>
-                  )}
-                </div>
-                <div>
-                  <span className={label}>Tipo</span>
-                  <input placeholder="CDB, LCI..." value={kind}
-                    onChange={(e) => setKind(e.target.value)} className={input} />
-                </div>
-              </div>
-
-              <div className="grid grid-cols-2 gap-3 [&>*]:min-w-0">
-                <div>
-                  <span className={label}>Valor (R$)</span>
-                  <input placeholder="0,00" inputMode="decimal" value={amount}
-                    onChange={(e) => setAmount(e.target.value)} className={input} />
-                </div>
-                <div>
-                  <span className={label}>Data de aplicação</span>
-                  <input type="date" value={applied}
-                    onChange={(e) => setApplied(e.target.value)} className={input} />
-                </div>
-              </div>
-
-              <div>
-                <span className={label}>Resgate</span>
-                <div className="grid grid-cols-2 gap-2 rounded-xl bg-white/5 p-1">
-                  {(['immediate', 'maturity'] as const).map((v) => (
-                    <button
-                      key={v}
-                      type="button"
-                      onClick={() => setLiq(v)}
-                      className={`rounded-lg py-2 text-sm font-medium transition ${liq === v ? 'bg-emerald-500 text-slate-950' : 'text-slate-300 hover:bg-white/5'
-                        }`}
-                    >
-                      {v === 'immediate' ? 'Imediato' : 'Com data'}
-                    </button>
+                <span className={label}>Banco</span>
+                <select
+                  value={bankId}
+                  onChange={(e) =>
+                    e.target.value === '__new__' ? goAddBank() : setBankId(e.target.value)
+                  }
+                  className={input}
+                >
+                  <option value="" className="bg-slate-900">Selecione</option>
+                  {banks.map((b) => (
+                    <option key={b.id} value={b.id} className="bg-slate-900">{b.name}</option>
                   ))}
-                </div>
+                  <option value="__new__" className="bg-slate-900">＋ Adicionar banco</option>
+                </select>
+                {banks.length === 0 && (
+                  <button type="button" onClick={goAddBank} className="mt-1 block text-xs text-emerald-300">
+                    Cadastre um banco primeiro
+                  </button>
+                )}
               </div>
-
-              {liq === 'maturity' && (
-                <div>
-                  <span className={label}>Data de resgate</span>
-                  <input type="date" value={redeem}
-                    onChange={(e) => setRedeem(e.target.value)} className={input} />
-                </div>
-              )}
-
               <div>
-                <span className={label}>Observações</span>
-                <input placeholder="Opcional" value={notes}
-                  onChange={(e) => setNotes(e.target.value)} className={input} />
+                <span className={label}>Tipo</span>
+                <input placeholder="CDB, LCI..." value={kind}
+                  onChange={(e) => setKind(e.target.value)} className={input} />
               </div>
+            </div>
 
-              <div className="flex gap-2 pt-1">
-                <button type="submit"
-                  className="flex-1 rounded-xl bg-emerald-500 py-3 text-sm font-semibold text-slate-950 transition hover:bg-emerald-400">
-                  {editing !== null ? 'Atualizar' : 'Adicionar'}
-                </button>
-                <button type="button" onClick={reset}
-                  className="rounded-xl border border-white/10 px-5 text-sm text-slate-300 transition hover:bg-white/5">
-                  Cancelar
-                </button>
+            <div className="grid grid-cols-2 gap-3 [&>*]:min-w-0">
+              <div>
+                <span className={label}>Valor (R$)</span>
+                <input placeholder="0,00" inputMode="decimal" value={amount}
+                  onChange={(e) => setAmount(e.target.value)} className={input} />
               </div>
-            </form>
+              <div>
+                <span className={label}>Data de aplicação</span>
+                <input type="date" value={applied}
+                  onChange={(e) => setApplied(e.target.value)} className={input} />
+              </div>
+            </div>
+
+            <div>
+              <span className={label}>Resgate</span>
+              <div className="grid grid-cols-2 gap-2 rounded-xl bg-white/5 p-1">
+                {(['immediate', 'maturity'] as const).map((v) => (
+                  <button
+                    key={v}
+                    type="button"
+                    onClick={() => setLiq(v)}
+                    className={`rounded-lg py-2 text-sm font-medium transition ${
+                      liq === v ? 'bg-emerald-500 text-slate-950' : 'text-slate-300 hover:bg-white/5'
+                    }`}
+                  >
+                    {v === 'immediate' ? 'Imediato' : 'Com data'}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {liq === 'maturity' && (
+              <div>
+                <span className={label}>Data de resgate</span>
+                <input type="date" value={redeem}
+                  onChange={(e) => setRedeem(e.target.value)} className={input} />
+              </div>
+            )}
+
+            <div>
+              <span className={label}>Observações</span>
+              <input placeholder="Opcional" value={notes}
+                onChange={(e) => setNotes(e.target.value)} className={input} />
+            </div>
+
+            <div className="flex gap-2 pt-1">
+              <button type="submit"
+                className="flex-1 rounded-xl bg-emerald-500 py-3 text-sm font-semibold text-slate-950 transition hover:bg-emerald-400">
+                {editing !== null ? 'Atualizar' : 'Adicionar'}
+              </button>
+              <button type="button" onClick={reset}
+                className="rounded-xl border border-white/10 px-5 text-sm text-slate-300 transition hover:bg-white/5">
+                Cancelar
+              </button>
+            </div>
+          </form>
           </div>
         )}
 
@@ -441,10 +437,11 @@ export default function Investimentos() {
 
                     <div className="mt-2 flex flex-wrap items-center gap-2 text-xs">
                       <span
-                        className={`rounded-full px-2.5 py-1 font-medium ${lockedNow
+                        className={`rounded-full px-2.5 py-1 font-medium ${
+                          lockedNow
                             ? 'bg-amber-500/15 text-amber-300'
                             : 'bg-emerald-500/15 text-emerald-300'
-                          }`}
+                        }`}
                       >
                         {lockedNow ? `Preso · ${dueText(d as number)}` : 'Disponível'}
                       </span>

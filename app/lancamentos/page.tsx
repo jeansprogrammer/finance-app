@@ -201,7 +201,6 @@ export default function Lancamentos() {
           return !real.some(
             (t) =>
               (t.type ?? 'expense') === type &&
-              Number(t[COL.amount]) === Number(r.amount_cents) &&
               String(t[descKey] ?? '').trim().toLowerCase() === d
           );
         })
@@ -731,13 +730,13 @@ export default function Lancamentos() {
         {/* Formulário */}
         {open && (
           <div
-            className="fixed inset-0 z-[60] flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm"
+            className="fixed inset-0 z-[60] flex items-center justify-center bg-black/60 px-4 pt-4 pb-[calc(6rem+env(safe-area-inset-bottom))] backdrop-blur-sm"
             onClick={reset}
           >
             <form
               onSubmit={save}
               onClick={(e) => e.stopPropagation()}
-              className="max-h-[90vh] w-full max-w-md space-y-4 overflow-y-auto overflow-x-hidden rounded-2xl border border-white/10 bg-slate-900 p-5 shadow-2xl"
+              className="max-h-full w-full max-w-md space-y-4 overflow-y-auto overflow-x-hidden overscroll-contain rounded-2xl border border-white/10 bg-slate-900 p-5 shadow-2xl"
             >
               <div className="flex items-center gap-3">
                 <span
@@ -1056,14 +1055,14 @@ export default function Lancamentos() {
 
         {filterOpen && (
           <div
-            className="fixed inset-0 z-[60] flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm"
+            className="fixed inset-0 z-[60] flex items-center justify-center bg-black/60 px-4 pt-4 pb-[calc(6rem+env(safe-area-inset-bottom))] backdrop-blur-sm"
             onClick={() => setFilterOpen(false)}
           >
             <div
               role="dialog"
               aria-modal="true"
               onClick={(e) => e.stopPropagation()}
-              className="max-h-[90vh] w-full max-w-md space-y-4 overflow-y-auto rounded-2xl border border-white/10 bg-slate-900 p-5 shadow-2xl"
+              className="max-h-full w-full max-w-md space-y-4 overflow-y-auto overscroll-contain rounded-2xl border border-white/10 bg-slate-900 p-5 shadow-2xl"
             >
               <div className="flex items-center justify-between">
                 <h2 className="font-semibold">Filtros</h2>
