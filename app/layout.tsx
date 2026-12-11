@@ -4,6 +4,7 @@ import './globals.css';
 import BottomNav from '@/components/BottomNav';
 import TopNav from '@/components/TopNav';
 import NotificationPrompt from '@/components/NotificationPrompt';
+import OnboardingTour from '@/components/OnboardingTour';
 
 const geistSans = Geist({ variable: '--font-geist-sans', subsets: ['latin'] });
 const geistMono = Geist_Mono({ variable: '--font-geist-mono', subsets: ['latin'] });
@@ -37,6 +38,7 @@ export default function RootLayout({
         {children}
         <BottomNav />
         <NotificationPrompt />
+        <OnboardingTour />
       </body>
     </html>
   );
