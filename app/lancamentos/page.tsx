@@ -6,8 +6,6 @@ import { supabase } from '@/lib/supabase';
 import SearchBar, { matches, norm } from '@/components/SearchBar';
 import BrandAvatar from '@/components/BrandAvatar';
 import Icon from '@/components/Icon';
-import { brl, usePrivacy } from '@/lib/privacy';
-import EyeToggle from '@/components/EyeToggle';
 
 // ===== Ajuste aqui os nomes reais das colunas =====
 const COL = { amount: 'amount_cents', date: 'date', desc: 'description' as string | null, cat: 'category_id' };
@@ -44,6 +42,8 @@ const PAY_LABEL: Record<string, string> = {
 };
 const SPLIT_PAY = ['credito', 'pix', 'dinheiro'];
 
+const brl = (n: number) =>
+  n.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 const pad = (n: number) => String(n).padStart(2, '0');
 const today = () => {
   const d = new Date();
@@ -65,7 +65,6 @@ const select = input + ' appearance-none';
 const label = 'mb-1 block text-xs font-medium uppercase tracking-wide text-slate-400';
 
 export default function Lancamentos() {
-  usePrivacy();
   const [month, setMonth] = useState(() => {
     const d = new Date();
     return new Date(d.getFullYear(), d.getMonth(), 1);
@@ -105,6 +104,7 @@ export default function Lancamentos() {
   const router = useRouter();
   const DRAFT_KEY = 'draft:lancamento';
   const pendingBanks = useRef<string[] | null>(null);
+  const pendingCats = useRef<string[] | null>(null);
 
   // Ativa o filtro vindo do Dashboard (?bucket=essential | free)
   useEffect(() => {
@@ -125,6 +125,22 @@ export default function Lancamentos() {
       })
     );
     router.push('/perfil/bancos?returnTo=' + encodeURIComponent('/lancamentos'));
+  }
+
+  function goAddCategory() {
+    sessionStorage.setItem(
+      DRAFT_KEY,
+      JSON.stringify({
+        editing, editGroup, desc, amount, date, cat: '', pay, bank, card, editType, recurring, installments,
+        month: month.getTime(),
+        banksBefore: banks.map((b) => String(b.id)),
+        catsBefore: cats.map((c) => String(c.id)),
+      })
+    );
+    router.push(
+      '/perfil/categorias?kind=' + (editType === 'income' ? 'income' : 'expense') +
+      '&returnTo=' + encodeURIComponent('/lancamentos')
+    );
   }
 
   // Fecha o pop-up de exclusão com Esc
@@ -233,6 +249,7 @@ export default function Lancamentos() {
       setInstallments(d.installments ?? '1');
       if (d.month) setMonth(new Date(d.month));
       pendingBanks.current = d.banksBefore ?? [];
+      pendingCats.current = d.catsBefore ?? null;
       setOpen(true);
     } catch { }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -248,6 +265,14 @@ export default function Lancamentos() {
     }
     pendingBanks.current = null;
   }, [banks]);
+
+  // Seleciona automaticamente a categoria recém-criada ao voltar
+  useEffect(() => {
+    if (!pendingCats.current || cats.length === 0) return;
+    const nova = cats.find((c) => !pendingCats.current!.includes(String(c.id)));
+    if (nova) setCat(String(nova.id));
+    pendingCats.current = null;
+  }, [cats]);
 
   useEffect(() => {
     if (!msg || msg === 'Salvando...') return;
@@ -665,14 +690,13 @@ export default function Lancamentos() {
     <main className="min-h-screen bg-slate-950 text-slate-100">
       <div className="mx-auto max-w-2xl space-y-5 px-4 py-6 sm:px-6">
         {/* Cabeçalho */}
-        <header className="flex items-center gap-2">
-          <div className="mr-auto">
+        <header className="flex items-center justify-between">
+          <div>
             <Link href="/dashboard" className="inline-flex items-center gap-1 text-xs text-slate-400 hover:text-slate-200">
               <Icon name="arrow-left" size={16} /> Dashboard
             </Link>
             <h1 className="text-2xl font-bold tracking-tight">Lançamentos</h1>
           </div>
-          <EyeToggle />
           <button
             type="button"
             onClick={() => setFilterOpen(true)}
@@ -686,8 +710,8 @@ export default function Lancamentos() {
               </span>
             )}
           </button>
-        </header>
 
+        </header>
 
         {/* Aviso */}
         {msg && (
@@ -766,9 +790,16 @@ export default function Lancamentos() {
 
               <div>
                 <span className={label}>Categoria</span>
-                <select value={cat} onChange={(e) => setCat(e.target.value)} className={select}>
+                <select
+                  value={cat}
+                  onChange={(e) => {
+                    if (e.target.value === '__new__') return goAddCategory();
+                    setCat(e.target.value);
+                  }}
+                  className={select}
+                >
                   <option value="" className="text-black">Selecione...</option>
-                  {formCats.map((c) => (
+                  {[...formCats, { id: '__new__', name: '＋ Adicionar categoria' }].map((c) => (
                     <option key={c.id} value={String(c.id)} className="text-black">
                       {c.name}
                     </option>

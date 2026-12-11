@@ -1,6 +1,7 @@
 'use client';
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { supabase } from '@/lib/supabase';
 import Icon from '@/components/Icon';
 
@@ -34,6 +35,8 @@ export default function Categorias() {
   const [dest, setDest] = useState('');
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState('');
+  const [returnTo, setReturnTo] = useState('');
+  const router = useRouter();
 
   const isError = msg.startsWith('Erro');
   const isIncome = kind === 'income';
@@ -50,6 +53,14 @@ export default function Categorias() {
 
   useEffect(() => {
     load();
+  }, []);
+
+  // Veio de Lançar/Lançamentos: abre no tipo certo e volta ao salvar
+  useEffect(() => {
+    const p = new URLSearchParams(window.location.search);
+    if (p.get('kind') === 'income') setKind('income');
+    const r = p.get('returnTo');
+    if (r && r.startsWith('/') && !r.startsWith('//')) setReturnTo(r);
   }, []);
 
   useEffect(() => {
@@ -84,6 +95,10 @@ export default function Categorias() {
       );
     }
     setName('');
+    if (returnTo) {
+      router.push(returnTo);
+      return;
+    }
     setMsg('Categoria adicionada ✅');
     load();
   }
@@ -172,8 +187,8 @@ export default function Categorias() {
     <main className="min-h-screen bg-slate-950 pb-28 text-slate-100">
       <div className="mx-auto max-w-2xl space-y-5 px-4 py-6 sm:px-6">
         <header>
-          <Link href="/perfil" className="inline-flex items-center gap-1 text-xs text-slate-400 hover:text-slate-200">
-            <Icon name="arrow-left" size={16} /> Perfil
+          <Link href={returnTo || '/perfil'} className="inline-flex items-center gap-1 text-xs text-slate-400 hover:text-slate-200">
+            <Icon name="arrow-left" size={16} /> {returnTo ? 'Voltar' : 'Perfil'}
           </Link>
           <h1 className="text-2xl font-bold tracking-tight">Categorias</h1>
         </header>

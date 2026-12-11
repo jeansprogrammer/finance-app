@@ -36,6 +36,7 @@ type Draft = {
   redeemAt: string;
   notes: string;
   card: string;
+  knownCats?: string[];
 };
 
 type Kind = 'expense' | 'income' | 'investment';
@@ -216,7 +217,12 @@ function LaunchModal({ kind, draft, onClose }: { kind: Kind; draft: Draft | null
       .from('categories')
       .select('id, name, bucket, kind')
       .order('name')
-      .then(({ data }) => setCats(data ?? []));
+      .then(({ data }) => {
+        const list = data ?? [];
+        setCats(list);
+        const fresh = draft?.knownCats && list.find((c) => !draft.knownCats!.includes(String(c.id)));
+        if (fresh) setCat(String(fresh.id));
+      });
   }, [isInv]);
 
   useEffect(() => {
@@ -362,6 +368,33 @@ function LaunchModal({ kind, draft, onClose }: { kind: Kind; draft: Draft | null
     sessionStorage.setItem(DRAFT_KEY, JSON.stringify(d));
     onClose();
     router.push(`/perfil/bancos?returnTo=${encodeURIComponent(pathname)}`);
+  }
+
+  function addCategory() {
+    const d: Draft = {
+      kind,
+      returnTo: pathname,
+      knownBanks: banks.map((b) => b.id),
+      knownCats: cats.map((c) => String(c.id)),
+      desc,
+      amount,
+      date,
+      cat: '',
+      pay,
+      total,
+      current,
+      recurring,
+      invName,
+      bank,
+      invKind,
+      liquidity,
+      redeemAt,
+      notes,
+      card,
+    };
+    sessionStorage.setItem(DRAFT_KEY, JSON.stringify(d));
+    onClose();
+    router.push(`/perfil/categorias?kind=${kind}&returnTo=${encodeURIComponent(pathname)}`);
   }
 
   const bankCards = cards.filter((c) => c.bank_id === bank);
@@ -515,9 +548,16 @@ function LaunchModal({ kind, draft, onClose }: { kind: Kind; draft: Draft | null
           <>
             <div>
               <span className={LABEL}>Categoria</span>
-              <select value={cat} onChange={(e) => setCat(e.target.value)} className={FIELD + ' appearance-none'}>
+              <select
+                value={cat}
+                onChange={(e) => {
+                  if (e.target.value === '__new__') return addCategory();
+                  setCat(e.target.value);
+                }}
+                className={FIELD + ' appearance-none'}
+              >
                 <option value="" className="text-black">Selecione...</option>
-                {options.map((c) => (
+                {[...options, { id: '__new__', name: '＋ Adicionar categoria' }].map((c) => (
                   <option key={c.id} value={String(c.id)} className="text-black">{c.name}</option>
                 ))}
               </select>
