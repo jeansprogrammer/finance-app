@@ -59,3 +59,12 @@ html.light .icon-light { display: inline-block; }
 html.light .bg-white { background-color: #ffffff; }
 html.light .text-white,
 html.light .text-slate-950 { color: #ffffff; }
+
+/* iPhone: evita o zoom automático ao focar em campos */
+@media (max-width: 639px) {
+  input,
+  select,
+  textarea {
+    font-size: 16px !important;
+  }
+}

@@ -1,4 +1,4 @@
-import type { Metadata } from 'next';
+import type { Metadata, Viewport } from 'next';
 import { Geist, Geist_Mono } from 'next/font/google';
 import './globals.css';
 import BottomNav from '@/components/BottomNav';
@@ -12,6 +12,13 @@ export const metadata: Metadata = {
   title: 'Finanças',
   description: 'Controle financeiro pessoal',
   icons: { icon: '/icons/app-icon-512.jpeg', apple: '/icons/app-icon-512.jpeg' },
+};
+
+export const viewport: Viewport = {
+  width: 'device-width',
+  initialScale: 1,
+  maximumScale: 1,
+  viewportFit: 'cover',
 };
 
 // Aplica o tema antes da pintura: usa a escolha salva ou, sem ela, o tema do sistema
