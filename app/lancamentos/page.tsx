@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { supabase } from '@/lib/supabase';
 import SearchBar, { matches, norm } from '@/components/SearchBar';
+import BrandAvatar from '@/components/BrandAvatar';
 
 // ===== Ajuste aqui os nomes reais das colunas =====
 const COL = { amount: 'amount_cents', date: 'date', desc: 'description' as string | null, cat: 'category_id' };
@@ -37,9 +38,8 @@ const PAY_LABEL: Record<string, string> = {
   debito: 'Débito',
   pix: 'Pix',
   dinheiro: 'Dinheiro',
-  boleto: 'Boleto',
 };
-const SPLIT_PAY = ['credito', 'pix', 'dinheiro', 'boleto'];
+const SPLIT_PAY = ['credito', 'pix', 'dinheiro'];
 
 const brl = (n: number) =>
   n.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
@@ -800,7 +800,7 @@ export default function Lancamentos() {
 
               <div>
                 <span className={label}>Pagamento</span>
-                <div className={`grid ${isIncome || isGroupEdit ? 'grid-cols-3' : 'grid-cols-5'} gap-1 rounded-xl bg-white/5 p-1`}>
+                <div className={`grid ${isIncome || isGroupEdit ? 'grid-cols-3' : 'grid-cols-4'} gap-2 rounded-xl bg-white/5 p-1`}>
                   {Object.entries(payOptions).map(([k, v]) => (
                     <button
                       key={k}
@@ -1173,7 +1173,7 @@ export default function Lancamentos() {
                         className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full font-bold ${isIncome ? 'bg-emerald-500/15 text-emerald-300' : 'bg-white/10 text-slate-300'
                           }`}
                       >
-                        {isIncome ? '↑' : String(title).charAt(0).toUpperCase()}
+                        {isIncome ? '↑' : <BrandAvatar text={String(title)} className="h-10 w-10" />}
                       </div>
                       <div className="min-w-0 flex-1">
                         <div className="flex items-start justify-between gap-2">
