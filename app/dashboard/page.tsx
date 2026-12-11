@@ -3,6 +3,8 @@ import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { supabase } from '@/lib/supabase';
 import Icon from '@/components/Icon';
+import { brl, usePrivacy } from '@/lib/privacy';
+import EyeToggle from '@/components/EyeToggle';
 
 type Bucket = 'essential' | 'investment' | 'free';
 
@@ -12,8 +14,6 @@ const BUCKETS: { key: Bucket; label: string; icon: string; bar: string; dot: str
   { key: 'free', label: 'Livre', icon: 'bucket-livre', bar: 'bg-amber-500', dot: 'bg-amber-500' },
 ];
 
-const brl = (n: number) =>
-  n.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 const HREF: Record<Bucket, string> = {
   essential: '/lancamentos?bucket=essential',
   investment: '/investimentos',
@@ -235,7 +235,7 @@ function CardsCarousel({ month }: { month: Date }) {
     goTo(idx + 1 >= list.length ? 0 : idx + 1);
   }
 
-  const brlC = (c: number) => (c / 100).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+  const brlC = (c: number) => brl(c / 100);
 
   return (
     <section className="space-y-4 rounded-2xl border border-white/10 bg-slate-900 p-5">
@@ -377,6 +377,7 @@ const iso = (d: Date) =>
   `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-01`;
 
 export default function Dashboard() {
+  usePrivacy();
   const [month, setMonth] = useState(() => {
     const d = new Date();
     return new Date(d.getFullYear(), d.getMonth(), 1);
@@ -474,10 +475,14 @@ export default function Dashboard() {
   return (
     <main className="min-h-screen bg-slate-950 text-slate-100">
       <div className="mx-auto max-w-2xl space-y-5 px-4 py-6 sm:px-6">
-        <header>
-          <p className="text-xs text-slate-400">Visão geral</p>
-          <h1 className="text-2xl font-bold tracking-tight">Dashboard</h1>
+        <header className="flex items-center justify-between">
+          <div>
+            <p className="text-xs text-slate-400">Visão geral</p>
+            <h1 className="text-2xl font-bold tracking-tight">Dashboard</h1>
+          </div>
+          <EyeToggle />
         </header>
+
 
         {/* Seletor de mês */}
         <div className="flex items-center justify-between rounded-full border border-white/10 bg-slate-900 p-1">
