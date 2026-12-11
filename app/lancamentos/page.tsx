@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import { supabase } from '@/lib/supabase';
 import SearchBar, { matches, norm } from '@/components/SearchBar';
 import BrandAvatar from '@/components/BrandAvatar';
+import Icon from '@/components/Icon';
 
 // ===== Ajuste aqui os nomes reais das colunas =====
 const COL = { amount: 'amount_cents', date: 'date', desc: 'description' as string | null, cat: 'category_id' };
@@ -665,8 +666,8 @@ export default function Lancamentos() {
         {/* Cabeçalho */}
         <header className="flex items-center justify-between">
           <div>
-            <Link href="/dashboard" className="text-xs text-slate-400 hover:text-slate-200">
-              ← Dashboard
+            <Link href="/dashboard" className="inline-flex items-center gap-1 text-xs text-slate-400 hover:text-slate-200">
+              <Icon name="arrow-left" size={16} /> Dashboard
             </Link>
             <h1 className="text-2xl font-bold tracking-tight">Lançamentos</h1>
           </div>
@@ -676,9 +677,7 @@ export default function Lancamentos() {
             aria-label="Filtros"
             className="relative flex h-11 w-11 items-center justify-center rounded-full border border-white/10 bg-slate-900 text-slate-200 transition hover:bg-white/10"
           >
-            <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-              <path d="M3 5h18l-7 8v6l-4 2v-8L3 5z" />
-            </svg>
+            <Icon name="acao-filtro" size={24} />
             {activeCount > 0 && (
               <span className="absolute -right-1 -top-1 flex h-5 min-w-5 items-center justify-center rounded-full bg-emerald-500 px-1 text-[11px] font-bold text-slate-950">
                 {activeCount}
@@ -696,7 +695,10 @@ export default function Lancamentos() {
               : 'border-emerald-400/30 bg-emerald-500/10 text-emerald-300'
               }`}
           >
-            {msg}
+            <span className="flex items-center gap-2">
+              {!isError && msg !== 'Salvando...' && <Icon name="acao-sucesso" size={20} />}
+              <span>{msg.replace(/\s*✅/g, '')}</span>
+            </span>
           </div>
         )}
 
@@ -716,7 +718,7 @@ export default function Lancamentos() {
                   className={`flex h-10 w-10 items-center justify-center rounded-full text-lg ${isIncome ? 'bg-emerald-500/15 text-emerald-300' : 'bg-red-500/15 text-red-300'
                     }`}
                 >
-                  {isIncome ? '💵' : '💸'}
+                  <Icon name={isIncome ? 'acao-receita' : 'acao-despesa'} size={26} />
                 </span>
                 <h2 className="text-lg font-bold">
                   {editing !== null
@@ -945,7 +947,7 @@ export default function Lancamentos() {
             >
               <div className="flex items-center gap-3">
                 <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-red-500/15 text-lg">
-                  🗑️
+                  <Icon name="acao-excluir" size={26} />
                 </div>
                 <div>
                   <h2 className="font-semibold">Excluir lançamento?</h2>
@@ -1004,10 +1006,10 @@ export default function Lancamentos() {
         {/* Seletor de mês */}
         <div className="flex items-center justify-between rounded-full border border-white/10 bg-slate-900 p-1">
           <button onClick={() => shift(-1)} aria-label="Mês anterior"
-            className="h-9 w-9 rounded-full hover:bg-white/10">◀</button>
+            className="flex h-9 w-9 items-center justify-center rounded-full hover:bg-white/10"><Icon name="arrow-left" size={20} /></button>
           <span className="font-semibold capitalize">{monthLabel}</span>
           <button onClick={() => shift(1)} aria-label="Próximo mês"
-            className="h-9 w-9 rounded-full hover:bg-white/10">▶</button>
+            className="flex h-9 w-9 items-center justify-center rounded-full hover:bg-white/10"><Icon name="arrow-right" size={20} /></button>
         </div>
 
         <SearchBar value={q} onChange={setQ} placeholder="Buscar lançamento, categoria, banco, valor..." />
@@ -1173,7 +1175,7 @@ export default function Lancamentos() {
                         className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full font-bold ${isIncome ? 'bg-emerald-500/15 text-emerald-300' : 'bg-white/10 text-slate-300'
                           }`}
                       >
-                        {isIncome ? '↑' : <BrandAvatar text={String(title)} className="h-10 w-10" />}
+                        {isIncome ? <Icon name="acao-receita" size={28} /> : <BrandAvatar text={String(title)} className="h-10 w-10" />}
                       </div>
                       <div className="min-w-0 flex-1">
                         <div className="flex items-start justify-between gap-2">
@@ -1212,16 +1214,16 @@ export default function Lancamentos() {
                         </div>
 
                         {t._projected && (
-                          <Link href="/recorrentes" className="mt-3 inline-block text-xs text-sky-300 hover:underline">
-                            🔁 Recorrente · gerenciar
+                          <Link href="/recorrentes" className="mt-3 inline-flex items-center gap-1.5 text-xs text-sky-300 hover:underline">
+                            <Icon name="nav-recorrentes" size={16} /> Recorrente · gerenciar
                           </Link>
                         )}
                         <div className={`mt-3 flex gap-4 text-xs ${t._projected ? 'hidden' : ''}`}>
-                          <button onClick={() => edit(t)} className="text-slate-300 hover:text-white">
-                            ✏️ Editar
+                          <button onClick={() => edit(t)} className="inline-flex items-center gap-1.5 text-slate-300 hover:text-white">
+                            <Icon name="acao-editar" size={18} /> Editar
                           </button>
-                          <button onClick={() => setToDelete(t)} className="text-red-400 hover:text-red-300">
-                            🗑️ Excluir
+                          <button onClick={() => setToDelete(t)} className="inline-flex items-center gap-1.5 text-red-400 hover:text-red-300">
+                            <Icon name="acao-excluir" size={18} /> Excluir
                           </button>
                         </div>
                       </div>
@@ -1238,7 +1240,7 @@ export default function Lancamentos() {
 
               {filtered.length === 0 && (
                 <div className="rounded-2xl border border-dashed border-white/15 p-10 text-center">
-                  <p className="text-3xl">🧾</p>
+                  <div className="flex justify-center"><Icon name="nav-lancamentos" size={48} /></div>
                   <p className="mt-2 font-medium">
                     {filtering ? 'Nenhum lançamento com esses filtros' : 'Nenhum lançamento neste mês'}
                   </p>

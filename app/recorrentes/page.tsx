@@ -2,7 +2,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { supabase } from '@/lib/supabase';
-import SearchBar, { matches, norm } from '@/components/SearchBar';
+import Icon from '@/components/Icon';
 
 type Cat = { id: string | number; name: string; kind?: string; bucket?: string };
 type Rec = {
@@ -65,7 +65,6 @@ export default function Recorrentes() {
   const [sortBy, setSortBy] = useState<'date' | 'amount'>('date');
   const [sortDir, setSortDir] = useState<'desc' | 'asc'>('asc');
   const [filterOpen, setFilterOpen] = useState(false);
-  const [q, setQ] = useState('');
   const [visible, setVisible] = useState(PAGE_SIZE);
   const sentinelRef = useRef<HTMLDivElement | null>(null);
   const [editRec, setEditRec] = useState<Rec | null>(null);
@@ -179,7 +178,6 @@ export default function Recorrentes() {
   }
 
   const filterCatOptions = cats.filter((c) => bucketFilter === 'all' || c.bucket === bucketFilter);
-  const nq = norm(q.trim());
   const filteredAll = recs
     .filter((r) => {
       const c = Array.isArray(r.categories) ? r.categories[0] : r.categories;
@@ -187,16 +185,6 @@ export default function Recorrentes() {
       if (typeFilter === 'expense' && isInc(r)) return false;
       if (bucketFilter !== 'all' && c?.bucket !== bucketFilter) return false;
       if (catFilter !== 'all' && String(r.category_id) !== catFilter) return false;
-      if (!matches(nq, [
-        r.description,
-        c?.name,
-        ALL_PAY[r.payment_method] ?? r.payment_method,
-        isInc(r) ? 'receita' : 'despesa',
-        `dia ${r.day_of_month}`,
-        brl(r.amount_cents / 100),
-        (r.amount_cents / 100).toFixed(2).replace('.', ','),
-        r.active ? '' : 'desativado',
-      ])) return false;
       return true;
     })
     .sort((a, b) => {
@@ -210,7 +198,7 @@ export default function Recorrentes() {
     (catFilter !== 'all' ? 1 : 0) +
     (typeFilter !== 'all' ? 1 : 0) +
     (sortBy !== 'date' || sortDir !== 'asc' ? 1 : 0);
-  const filtering = bucketFilter !== 'all' || catFilter !== 'all' || typeFilter !== 'all' || nq !== '';
+  const filtering = bucketFilter !== 'all' || catFilter !== 'all' || typeFilter !== 'all';
 
   function clearFilters() {
     setBucketFilter('all');
@@ -223,7 +211,7 @@ export default function Recorrentes() {
   // Volta para os primeiros itens ao mudar filtros ou ordenação
   useEffect(() => {
     setVisible(PAGE_SIZE);
-  }, [bucketFilter, catFilter, typeFilter, sortBy, sortDir, q]);
+  }, [bucketFilter, catFilter, typeFilter, sortBy, sortDir]);
 
   // Carrega mais ao chegar no fim da lista
   useEffect(() => {
@@ -289,8 +277,8 @@ export default function Recorrentes() {
         {/* Cabeçalho */}
         <header className="flex items-center justify-between">
           <div>
-            <Link href="/dashboard" className="text-xs text-slate-400 hover:text-slate-200">
-              ← Dashboard
+            <Link href="/dashboard" className="inline-flex items-center gap-1 text-xs text-slate-400 hover:text-slate-200">
+              <Icon name="arrow-left" size={16} /> Dashboard
             </Link>
             <h1 className="text-2xl font-bold tracking-tight">Recorrentes</h1>
           </div>
@@ -300,9 +288,7 @@ export default function Recorrentes() {
             aria-label="Filtros"
             className="relative flex h-11 w-11 items-center justify-center rounded-full border border-white/10 bg-slate-900 text-slate-200 transition hover:bg-white/10"
           >
-            <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-              <path d="M3 5h18l-7 8v6l-4 2v-8L3 5z" />
-            </svg>
+            <Icon name="acao-filtro" size={28} className="rounded-full" />
             {activeCount > 0 && (
               <span className="absolute -right-1 -top-1 flex h-5 min-w-5 items-center justify-center rounded-full bg-emerald-500 px-1 text-[11px] font-bold text-slate-950">
                 {activeCount}
@@ -314,12 +300,16 @@ export default function Recorrentes() {
         {/* Aviso */}
         {msg && (
           <div
-            className={`rounded-xl border px-4 py-3 text-sm ${isError
+            className={`rounded-xl border px-4 py-3 text-sm ${
+              isError
                 ? 'border-red-400/30 bg-red-500/10 text-red-300'
                 : 'border-emerald-400/30 bg-emerald-500/10 text-emerald-300'
-              }`}
+            }`}
           >
-            {msg}
+            <span className="flex items-center gap-2">
+              {!isError && msg !== 'Salvando...' && msg !== 'Gerando...' && <Icon name="acao-sucesso" size={20} />}
+              <span>{msg.replace(/\s*✅/g, '')}</span>
+            </span>
           </div>
         )}
 
@@ -356,7 +346,11 @@ export default function Recorrentes() {
             className="w-full rounded-xl bg-emerald-500 py-3.5 text-sm font-semibold text-slate-950 shadow-lg shadow-emerald-500/20 transition hover:bg-emerald-400 disabled:cursor-not-allowed disabled:opacity-40 disabled:shadow-none"
           >
             {pending.length === 0
-              ? 'Tudo gerado neste mês ✅'
+              ? (
+                <span className="inline-flex items-center justify-center gap-2">
+                  <Icon name="acao-sucesso" size={20} /> Tudo gerado neste mês
+                </span>
+              )
               : `Gerar do mês (${pending.length} pendente${pending.length === 1 ? '' : 's'})`}
           </button>
         </section>
@@ -379,12 +373,13 @@ export default function Recorrentes() {
                     setCat('');
                     setPay(k === 'income' ? 'conta_salario' : 'credito');
                   }}
-                  className={`rounded-lg py-2.5 text-sm font-semibold transition ${kind === k
+                  className={`rounded-lg py-2.5 text-sm font-semibold transition ${
+                    kind === k
                       ? k === 'expense'
                         ? 'bg-red-500 text-white'
                         : 'bg-emerald-500 text-slate-950'
                       : 'text-slate-300 hover:bg-white/5'
-                    }`}
+                  }`}
                 >
                   {k === 'expense' ? 'Despesa' : 'Receita'}
                 </button>
@@ -428,8 +423,9 @@ export default function Recorrentes() {
                     key={k}
                     type="button"
                     onClick={() => setPay(k)}
-                    className={`rounded-lg py-2 text-xs font-medium transition sm:text-sm ${pay === k ? 'bg-emerald-500 text-slate-950' : 'text-slate-300 hover:bg-white/5'
-                      }`}
+                    className={`rounded-lg py-2 text-xs font-medium transition sm:text-sm ${
+                      pay === k ? 'bg-emerald-500 text-slate-950' : 'text-slate-300 hover:bg-white/5'
+                    }`}
                   >
                     {v}
                   </button>
@@ -462,7 +458,7 @@ export default function Recorrentes() {
               className="w-full max-w-sm space-y-4 rounded-2xl border border-white/10 bg-slate-900 p-5 shadow-2xl"
             >
               <div className="flex items-center gap-3">
-                <span className="flex h-10 w-10 items-center justify-center rounded-full bg-emerald-500/15 text-lg">🔁</span>
+                <Icon name="nav-recorrentes" size={40} />
                 <div className="min-w-0">
                   <h2 className="font-semibold">Editar recorrência</h2>
                   <p className="truncate text-xs text-slate-400">
@@ -514,7 +510,7 @@ export default function Recorrentes() {
               className="w-full max-w-sm space-y-4 rounded-2xl border border-white/10 bg-slate-900 p-5 shadow-2xl"
             >
               <div className="flex items-center gap-3">
-                <span className="flex h-10 w-10 items-center justify-center rounded-full bg-red-500/15 text-lg">🗑️</span>
+                <Icon name="acao-excluir" size={40} />
                 <div className="min-w-0">
                   <h2 className="font-semibold">Remover recorrência?</h2>
                   <p className="truncate text-xs text-slate-400">
@@ -576,8 +572,9 @@ export default function Recorrentes() {
                         setBucketFilter(k);
                         setCatFilter('all');
                       }}
-                      className={`rounded-lg py-2 text-sm font-medium transition ${bucketFilter === k ? 'bg-emerald-500 text-slate-950' : 'text-slate-300 hover:bg-white/5'
-                        }`}
+                      className={`rounded-lg py-2 text-sm font-medium transition ${
+                        bucketFilter === k ? 'bg-emerald-500 text-slate-950' : 'text-slate-300 hover:bg-white/5'
+                      }`}
                     >
                       {v}
                     </button>
@@ -608,8 +605,9 @@ export default function Recorrentes() {
                       key={k}
                       type="button"
                       onClick={() => setTypeFilter(k)}
-                      className={`rounded-lg py-2 text-sm font-medium transition ${typeFilter === k ? 'bg-emerald-500 text-slate-950' : 'text-slate-300 hover:bg-white/5'
-                        }`}
+                      className={`rounded-lg py-2 text-sm font-medium transition ${
+                        typeFilter === k ? 'bg-emerald-500 text-slate-950' : 'text-slate-300 hover:bg-white/5'
+                      }`}
                     >
                       {v}
                     </button>
@@ -625,8 +623,9 @@ export default function Recorrentes() {
                       key={k}
                       type="button"
                       onClick={() => setSortBy(k)}
-                      className={`rounded-lg py-2 text-sm font-medium transition ${sortBy === k ? 'bg-emerald-500 text-slate-950' : 'text-slate-300 hover:bg-white/5'
-                        }`}
+                      className={`rounded-lg py-2 text-sm font-medium transition ${
+                        sortBy === k ? 'bg-emerald-500 text-slate-950' : 'text-slate-300 hover:bg-white/5'
+                      }`}
                     >
                       {v}
                     </button>
@@ -638,8 +637,9 @@ export default function Recorrentes() {
                       key={k}
                       type="button"
                       onClick={() => setSortDir(k)}
-                      className={`rounded-lg py-2 text-sm font-medium transition ${sortDir === k ? 'bg-emerald-500 text-slate-950' : 'text-slate-300 hover:bg-white/5'
-                        }`}
+                      className={`rounded-lg py-2 text-sm font-medium transition ${
+                        sortDir === k ? 'bg-emerald-500 text-slate-950' : 'text-slate-300 hover:bg-white/5'
+                      }`}
                     >
                       {v}
                     </button>
@@ -657,8 +657,6 @@ export default function Recorrentes() {
             </div>
           </div>
         )}
-
-        <SearchBar value={q} onChange={setQ} placeholder="Buscar recorrência, categoria, valor, dia..." />
 
         {filtering && (
           <p className="text-center text-xs text-slate-400">
@@ -680,12 +678,13 @@ export default function Recorrentes() {
                 const st = !r.active
                   ? { text: 'Desativado', cls: 'bg-white/10 text-slate-300' }
                   : done
-                    ? { text: 'Gerado ✅', cls: 'bg-emerald-500/15 text-emerald-300' }
-                    : { text: 'Pendente', cls: 'bg-amber-500/15 text-amber-300' };
+                  ? { text: 'Gerado', cls: 'bg-emerald-500/15 text-emerald-300' }
+                  : { text: 'Pendente', cls: 'bg-amber-500/15 text-amber-300' };
                 return (
                   <article key={r.id}
-                    className={`rounded-2xl border border-white/10 bg-slate-900 p-4 transition hover:border-white/20 ${r.active ? '' : 'opacity-60'
-                      }`}>
+                    className={`rounded-2xl border border-white/10 bg-slate-900 p-4 transition hover:border-white/20 ${
+                      r.active ? '' : 'opacity-60'
+                    }`}>
                     <div className="flex items-start gap-3">
                       <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-emerald-500/15 text-sm font-bold text-emerald-300">
                         {pad(r.day_of_month)}
@@ -702,36 +701,37 @@ export default function Recorrentes() {
                         </p>
 
                         <div className="mt-2">
-                          <span className={`rounded-full px-2.5 py-1 text-xs font-medium ${st.cls}`}>
+                          <span className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-medium ${st.cls}`}>
+                            {st.text === 'Gerado' && <Icon name="acao-sucesso" size={14} />}
                             {st.text}
                           </span>
                         </div>
 
                         <div className="mt-3 flex items-center justify-between gap-3 text-xs">
-                          <div className="flex items-center gap-4">
-                            <button onClick={() => openEdit(r)} className="text-slate-300 hover:text-white">
-                              ✏️ Editar
-                            </button>
-                            <button onClick={() => setDelRec(r)} className="text-red-300 hover:text-red-200">
-                              🗑️ Remover
-                            </button>
-                          </div>
-                          <div className="flex items-center gap-2 text-slate-300">
-                            <span>{r.active ? 'Recorrente' : 'Não recorrente'}</span>
-                            <button
-                              type="button"
-                              role="switch"
-                              aria-checked={r.active}
-                              aria-label="Recorrente"
-                              onClick={() => toggle(r)}
-                              className={`relative h-6 w-11 shrink-0 rounded-full transition ${r.active ? 'bg-emerald-500' : 'bg-white/15'}`}
-                            >
-                              <span
-                                className={`absolute top-0.5 h-5 w-5 rounded-full bg-white transition-all ${r.active ? 'left-[22px]' : 'left-0.5'}`}
-                              />
-                            </button>
-                          </div>
-                        </div>
+                              <div className="flex items-center gap-4">
+                                <button onClick={() => openEdit(r)} className="inline-flex items-center gap-1.5 text-slate-300 hover:text-white">
+                                  <Icon name="acao-editar" size={18} /> Editar
+                                </button>
+                                <button onClick={() => setDelRec(r)} className="inline-flex items-center gap-1.5 text-red-300 hover:text-red-200">
+                                  <Icon name="acao-excluir" size={18} /> Remover
+                                </button>
+                              </div>
+                              <div className="flex items-center gap-2 text-slate-300">
+                                <span>{r.active ? 'Recorrente' : 'Não recorrente'}</span>
+                                <button
+                                  type="button"
+                                  role="switch"
+                                  aria-checked={r.active}
+                                  aria-label="Recorrente"
+                                  onClick={() => toggle(r)}
+                                  className={`relative h-6 w-11 shrink-0 rounded-full transition ${r.active ? 'bg-emerald-500' : 'bg-white/15'}`}
+                                >
+                                  <span
+                                    className={`absolute top-0.5 h-5 w-5 rounded-full bg-white transition-all ${r.active ? 'left-[22px]' : 'left-0.5'}`}
+                                  />
+                                </button>
+                              </div>
+                            </div>
                       </div>
                     </div>
                   </article>
@@ -746,7 +746,7 @@ export default function Recorrentes() {
 
               {filteredAll.length === 0 && (
                 <div className="rounded-2xl border border-dashed border-white/15 p-10 text-center">
-                  <p className="text-3xl">🔁</p>
+                  <div className="flex justify-center"><Icon name="nav-recorrentes" size={48} /></div>
                   <p className="mt-2 font-medium">
                     {filtering ? 'Nenhuma recorrência com esses filtros' : 'Nenhuma recorrência ainda'}
                   </p>

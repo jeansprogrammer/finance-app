@@ -1,6 +1,7 @@
 'use client';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
+import Icon from '@/components/Icon';
 
 const ROUTES = ['/lancamentos', '/recorrentes', '/investimentos', '/perfil'];
 
@@ -26,7 +27,7 @@ export default function TopNav() {
             onProfile ? 'ring-emerald-400' : 'ring-white/20'
           }`}
         >
-          👤
+          <Icon name="nav-perfil" size={44} className="rounded-full" />
         </Link>
       </nav>
     </header>

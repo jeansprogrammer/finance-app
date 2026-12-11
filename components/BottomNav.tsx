@@ -3,14 +3,15 @@ import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { supabase } from '@/lib/supabase';
+import Icon from '@/components/Icon';
 
 const LEFT = [
-  { href: '/dashboard', label: 'Início', icon: '📊' },
-  { href: '/lancamentos', label: 'Lançamentos', icon: '🧾' },
+  { href: '/dashboard', label: 'Início', icon: 'nav-inicio' },
+  { href: '/lancamentos', label: 'Lançamentos', icon: 'nav-lancamentos' },
 ];
 const RIGHT = [
-  { href: '/recorrentes', label: 'Recorrentes', icon: '🔁' },
-  { href: '/investimentos', label: 'Investir', icon: '💰' },
+  { href: '/recorrentes', label: 'Recorrentes', icon: 'nav-recorrentes' },
+  { href: '/investimentos', label: 'Investir', icon: 'nav-investir' },
 ];
 const ROUTES = ['/dashboard', '/lancamentos', '/recorrentes', '/investimentos', '/perfil'];
 const DRAFT_KEY = 'launch-draft';
@@ -40,19 +41,19 @@ type Draft = {
 type Kind = 'expense' | 'income' | 'investment';
 
 const ACTIONS: { kind: Kind; label: string; icon: string; cls: string }[] = [
-  { kind: 'expense', label: 'Nova despesa', icon: '💸', cls: 'bg-red-500/15 text-red-300' },
-  { kind: 'income', label: 'Nova receita', icon: '💵', cls: 'bg-emerald-500/15 text-emerald-300' },
-  { kind: 'investment', label: 'Novo investimento', icon: '📈', cls: 'bg-blue-500/15 text-blue-300' },
+  { kind: 'expense', label: 'Nova despesa', icon: 'acao-despesa', cls: 'bg-red-500/15 text-red-300' },
+  { kind: 'income', label: 'Nova receita', icon: 'acao-receita', cls: 'bg-emerald-500/15 text-emerald-300' },
+  { kind: 'investment', label: 'Novo investimento', icon: 'acao-investimento', cls: 'bg-blue-500/15 text-blue-300' },
 ];
 const TARGET: Record<Kind, string> = {
   expense: '/lancamentos',
   income: '/lancamentos',
   investment: '/investimentos',
 };
-const PAY: Record<string, string> = { credito: 'Crédito', debito: 'Débito', pix: 'Pix', dinheiro: 'Dinheiro', boleto: 'Boleto' };
+const PAY: Record<string, string> = { credito: 'Crédito', debito: 'Débito', pix: 'Pix', dinheiro: 'Dinheiro' };
 const PAY_INCOME: Record<string, string> = { conta_salario: 'Conta salário', pix: 'Pix', dinheiro: 'Dinheiro' };
 // Formas de pagamento que permitem parcelar
-const SPLIT_PAY = ['credito', 'pix', 'dinheiro', 'boleto'];
+const SPLIT_PAY = ['credito', 'pix', 'dinheiro'];
 const pad2 = (n: number) => String(n).padStart(2, '0');
 const addMonths = (iso: string, n: number) => {
   const [y, m, d] = iso.split('-').map(Number);
@@ -86,7 +87,7 @@ export default function BottomNav() {
         setDraft(d);
         setModal(d.kind);
       }
-    } catch { }
+    } catch {}
   }, [pathname]);
   useEffect(() => {
     if (!menu) return;
@@ -104,10 +105,11 @@ export default function BottomNav() {
         key={i.href}
         href={i.href}
         aria-current={active ? 'page' : undefined}
-        className={`flex flex-col items-center gap-0.5 py-2.5 text-[11px] font-medium transition ${active ? 'text-emerald-400' : 'text-slate-400 hover:text-slate-200'
-          }`}
+        className={`flex flex-col items-center gap-0.5 py-2.5 text-[11px] font-medium transition ${
+          active ? 'text-emerald-400' : 'text-slate-400 hover:text-slate-200'
+        }`}
       >
-        <span className={`text-xl leading-none ${active ? '' : 'opacity-70'}`}>{i.icon}</span>
+        <Icon name={i.icon} size={26} className={active ? 'rounded-lg' : 'rounded-lg opacity-70'} />
         {i.label}
         <span className={`mt-0.5 h-0.5 w-6 rounded-full ${active ? 'bg-emerald-400' : 'bg-transparent'}`} />
       </Link>
@@ -125,7 +127,7 @@ export default function BottomNav() {
             onClick={() => setMenu(false)}
             className="absolute inset-0 bg-black/60"
           />
-          <div className="absolute inset-x-0 bottom-[calc(env(safe-area-inset-bottom)+6rem)] mx-auto w-[calc(100%-2rem)] max-w-sm space-y-2 rounded-2xl border border-white/10 bg-slate-900 p-3 shadow-2xl">
+          <div className="absolute inset-x-0 bottom-[calc(env(safe-area-inset-bottom)+6rem)] mx-auto w-[calc(100%-2rem)] max-w-sm space-y-2 rounded-2xl border border-white/10 bg-slate-900 p-3 text-slate-100 shadow-2xl">
             <p className="px-2 pb-1 text-xs font-medium uppercase tracking-wide text-slate-400">O que deseja lançar?</p>
             {ACTIONS.map((a) => (
               <button
@@ -137,7 +139,7 @@ export default function BottomNav() {
                 }}
                 className="flex w-full items-center gap-3 rounded-xl px-3 py-3 text-left text-sm font-semibold transition hover:bg-white/5"
               >
-                <span className={`flex h-10 w-10 items-center justify-center rounded-full text-lg ${a.cls}`}>{a.icon}</span>
+                <Icon name={a.icon} size={40} />
                 {a.label}
               </button>
             ))}
@@ -164,10 +166,11 @@ export default function BottomNav() {
               type="button"
               onClick={() => setMenu((v) => !v)}
               aria-expanded={menu}
-              className="-mt-6 flex h-16 w-16 flex-col items-center justify-center rounded-full bg-emerald-500 text-white shadow-xl shadow-emerald-500/30 ring-4 ring-slate-950 transition hover:bg-emerald-400 active:scale-95"
+              aria-label="Lançar"
+              className="-mt-6 flex h-16 w-16 items-center justify-center rounded-full shadow-xl shadow-emerald-500/30 ring-4 ring-slate-950 transition active:scale-95"
             >
-              <span className={`text-2xl font-bold leading-none transition-transform ${menu ? 'rotate-45' : ''}`}>+</span>
-              <span className="text-[11px] font-bold">Lançar</span>
+              <Icon name="nav-lancar" size={64} className={`rounded-full transition-transform ${menu ? 'rotate-45' : ''}`} />
+              <span className="sr-only">Lançar</span>
             </button>
           </div>
           {RIGHT.map(item)}
@@ -405,11 +408,11 @@ function LaunchModal({ kind, draft, onClose }: { kind: Kind; draft: Draft | null
       <button type="button" aria-label="Fechar" onClick={onClose} className="absolute inset-0 bg-black/70" />
       <form
         onSubmit={submit}
-        className="relative max-h-[90vh] w-full max-w-md space-y-4 overflow-y-auto overflow-x-hidden rounded-t-3xl border border-white/10 bg-slate-900 p-5 shadow-2xl sm:rounded-3xl"
+        className="relative max-h-[90vh] w-full max-w-md space-y-4 overflow-y-auto overflow-x-hidden rounded-t-3xl border border-white/10 bg-slate-900 p-5 text-slate-100 shadow-2xl sm:rounded-3xl"
       >
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-3">
-            <span className={`flex h-10 w-10 items-center justify-center rounded-full text-lg ${meta.cls}`}>{meta.icon}</span>
+            <Icon name={meta.icon} size={40} />
             <h2 className="text-lg font-bold">{meta.label}</h2>
           </div>
           <button type="button" onClick={onClose} aria-label="Fechar" className="h-9 w-9 rounded-full text-slate-400 hover:bg-white/10">
@@ -478,8 +481,9 @@ function LaunchModal({ kind, draft, onClose }: { kind: Kind; draft: Draft | null
                     key={k}
                     type="button"
                     onClick={() => setLiquidity(k)}
-                    className={`rounded-lg py-2 text-xs font-medium transition sm:text-sm ${liquidity === k ? 'bg-emerald-500 text-slate-950' : 'text-slate-300 hover:bg-white/5'
-                      }`}
+                    className={`rounded-lg py-2 text-xs font-medium transition sm:text-sm ${
+                      liquidity === k ? 'bg-emerald-500 text-slate-950' : 'text-slate-300 hover:bg-white/5'
+                    }`}
                   >
                     {v}
                   </button>
@@ -521,7 +525,7 @@ function LaunchModal({ kind, draft, onClose }: { kind: Kind; draft: Draft | null
 
             <div>
               <span className={LABEL}>Pagamento</span>
-              <div className={`grid ${kind === 'income' ? 'grid-cols-3' : 'grid-cols-5'} gap-1 rounded-xl bg-white/5 p-1`}>
+              <div className={`grid ${kind === 'income' ? 'grid-cols-3' : 'grid-cols-4'} gap-2 rounded-xl bg-white/5 p-1`}>
                 {Object.entries(kind === 'income' ? PAY_INCOME : PAY).map(([k, v]) => (
                   <button
                     key={k}
@@ -533,15 +537,15 @@ function LaunchModal({ kind, draft, onClose }: { kind: Kind; draft: Draft | null
                         setCurrent(1);
                       }
                     }}
-                    className={`rounded-lg px-1 py-2 text-xs font-medium transition ${pay === k ? 'bg-emerald-500 text-slate-950' : 'text-slate-300 hover:bg-white/5'
-                      }`}
+                    className={`rounded-lg py-2 text-xs font-medium transition sm:text-sm ${
+                      pay === k ? 'bg-emerald-500 text-slate-950' : 'text-slate-300 hover:bg-white/5'
+                    }`}
                   >
                     {v}
                   </button>
                 ))}
               </div>
             </div>
-
             {bankField}
             {cardField}
             {kind === 'expense' && SPLIT_PAY.includes(pay) && (

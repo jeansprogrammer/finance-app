@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { supabase } from '@/lib/supabase';
 import { useNotifications } from '@/lib/notifications';
+import Icon from '@/components/Icon';
 
 type View = 'home' | 'edit' | 'metas' | 'notif' | 'privacy' | 'policy' | 'help';
 
@@ -23,11 +24,11 @@ const TITLES: Record<View, string> = {
   help: 'Ajuda',
 };
 const QUICK_START = [
-  ['🎯', 'Defina sua renda e metas', 'Perfil → Minhas metas. Informe a renda mensal e escolha a divisão.'],
-  ['🏦', 'Cadastre bancos e cartões', 'Perfil → Bancos e cartões, para indicar como cada gasto foi pago.'],
-  ['➕', 'Registre seus lançamentos', 'Use o botão central “Lançar” sempre que gastar ou receber.'],
-  ['🔁', 'Automatize o que se repete', 'Cadastre contas fixas em Recorrentes e gere os lançamentos do mês.'],
-  ['📈', 'Acompanhe investimentos', 'Em Investir, registre valor, data de aplicação e condição de resgate.'],
+  ['perfil-metas', 'Defina sua renda e metas', 'Perfil → Minhas metas. Informe a renda mensal e escolha a divisão.'],
+  ['perfil-bancos', 'Cadastre bancos e cartões', 'Perfil → Bancos e cartões, para indicar como cada gasto foi pago.'],
+  ['nav-lancar', 'Registre seus lançamentos', 'Use o botão central “Lançar” sempre que gastar ou receber.'],
+  ['nav-recorrentes', 'Automatize o que se repete', 'Cadastre contas fixas em Recorrentes e gere os lançamentos do mês.'],
+  ['nav-investir', 'Acompanhe investimentos', 'Em Investir, registre valor, data de aplicação e condição de resgate.'],
 ];
 
 const HELP: { id: string; icon: string; title: string; items: [string, string][] }[] = [
@@ -44,7 +45,7 @@ const HELP: { id: string; icon: string; title: string; items: [string, string][]
   },
   {
     id: 'tx',
-    icon: '🧾',
+    icon: 'nav-lancamentos',
     title: 'Lançamentos',
     items: [
       ['Como lanço um gasto ou uma receita?', 'Toque em “Lançar” (botão central) ou em “+ Novo” na tela Lançamentos. Escolha se é despesa ou receita, informe valor, data, categoria e descrição, e salve.'],
@@ -57,7 +58,7 @@ const HELP: { id: string; icon: string; title: string; items: [string, string][]
   },
   {
     id: 'rec',
-    icon: '🔁',
+    icon: 'nav-recorrentes',
     title: 'Recorrentes',
     items: [
       ['O que são lançamentos recorrentes?', 'São receitas ou despesas que se repetem todo mês, como aluguel, internet, assinaturas e salário.'],
@@ -68,7 +69,7 @@ const HELP: { id: string; icon: string; title: string; items: [string, string][]
   },
   {
     id: 'inv',
-    icon: '📈',
+    icon: 'nav-investir',
     title: 'Investimentos',
     items: [
       ['Como registro um investimento?', 'Em Investir, toque em “Lançar” e informe nome, valor aplicado, data da aplicação e condição de resgate (liquidez).'],
@@ -79,7 +80,7 @@ const HELP: { id: string; icon: string; title: string; items: [string, string][]
   },
   {
     id: 'goals',
-    icon: '🎯',
+    icon: 'perfil-metas',
     title: 'Metas e Início',
     items: [
       ['O que são Essencial, Investimento e Livre?', 'É a divisão da sua renda: Essencial cobre contas e necessidades; Investimento é o que você separa para o futuro; Livre é para lazer e gastos pessoais.'],
@@ -90,7 +91,7 @@ const HELP: { id: string; icon: string; title: string; items: [string, string][]
   },
   {
     id: 'banks',
-    icon: '🏦',
+    icon: 'perfil-bancos',
     title: 'Bancos e cartões',
     items: [
       ['Para que serve cadastrar bancos e cartões?', 'Para indicar como cada gasto foi pago e acompanhar seus meios de pagamento em um só lugar.'],
@@ -100,7 +101,7 @@ const HELP: { id: string; icon: string; title: string; items: [string, string][]
   },
   {
     id: 'account',
-    icon: '🔒',
+    icon: 'perfil-privacidade',
     title: 'Conta e segurança',
     items: [
       ['Como troco minha foto e meu nome?', 'Perfil → Editar perfil. Toque em “Trocar foto” (imagem de até 2 MB) e altere o nome exibido.'],
@@ -112,7 +113,7 @@ const HELP: { id: string; icon: string; title: string; items: [string, string][]
   },
   {
     id: 'prefs',
-    icon: '⚙️',
+    icon: 'perfil-notificacoes',
     title: 'Notificações e tema',
     items: [
       ['Como ativo ou desativo as notificações?', 'Perfil → Notificações, e use o botão de liga/desliga. Com elas ativas, você recebe um lembrete diário após as 20h para registrar seus lançamentos.'],
@@ -222,9 +223,9 @@ function Row({
   } ${danger ? 'text-red-300' : ''}`;
   const content = (
     <>
-      <span className="text-lg">{icon}</span>
+      <Icon name={icon} size={24} />
       <span className="flex-1 font-medium">{text}</span>
-      {right ?? (onClick && !danger ? <span className="text-slate-500">›</span> : null)}
+      {right ?? (onClick && !danger ? <Icon name="arrow-right" size={16} /> : null)}
     </>
   );
   return onClick ? (
@@ -421,9 +422,9 @@ export default function Perfil() {
   }
 
   const parts = [
-    { key: 'e', label: 'Essencial', icon: '🏠', pct: e, bar: 'bg-blue-500', text: 'text-blue-300', bg: 'bg-blue-500/10' },
-    { key: 'i', label: 'Investimento', icon: '📈', pct: i, bar: 'bg-emerald-500', text: 'text-emerald-300', bg: 'bg-emerald-500/10' },
-    { key: 'f', label: 'Livre', icon: '🎉', pct: f, bar: 'bg-amber-500', text: 'text-amber-300', bg: 'bg-amber-500/10' },
+    { key: 'e', label: 'Essencial', icon: 'bucket-essencial', pct: e, bar: 'bg-blue-500', text: 'text-blue-300', bg: 'bg-blue-500/10' },
+    { key: 'i', label: 'Investimento', icon: 'bucket-investimento', pct: i, bar: 'bg-emerald-500', text: 'text-emerald-300', bg: 'bg-emerald-500/10' },
+    { key: 'f', label: 'Livre', icon: 'bucket-livre', pct: f, bar: 'bg-amber-500', text: 'text-amber-300', bg: 'bg-amber-500/10' },
   ];
 
   const initial = (name || email).charAt(0).toUpperCase();
@@ -436,7 +437,10 @@ export default function Perfil() {
             <p className="text-xs text-slate-400">Conta e preferências</p>
           ) : (
             <button onClick={() => go('home')} className="text-xs text-slate-400 hover:text-slate-200">
-              ← Perfil
+              <span className="inline-flex items-center gap-1">
+                <Icon name="arrow-left" size={16} />
+                Perfil
+              </span>
             </button>
           )}
           <h1 className="text-2xl font-bold tracking-tight">{TITLES[view]}</h1>
@@ -450,7 +454,10 @@ export default function Perfil() {
                 : 'border-emerald-400/30 bg-emerald-500/10 text-emerald-300'
             }`}
           >
-            {msg}
+            <span className="flex items-center gap-2">
+              {!isError && msg !== 'Salvando...' && <Icon name="acao-sucesso" size={20} />}
+              <span>{msg.replace(' ✅', '')}</span>
+            </span>
           </div>
         )}
 
@@ -493,32 +500,31 @@ export default function Perfil() {
                     onClick={() => go('edit')}
                     className="rounded-2xl border border-white/10 bg-slate-900 p-4 text-center transition hover:border-white/20"
                   >
-                    <div className="text-2xl">✏️</div>
+                    <div className="flex justify-center"><Icon name="perfil-editar" size={36} /></div>
                     <div className="mt-1 text-sm font-semibold">Editar perfil</div>
                   </button>
                   <button
                     onClick={() => go('metas')}
                     className="rounded-2xl border border-white/10 bg-slate-900 p-4 text-center transition hover:border-white/20"
                   >
-                    <div className="text-2xl">🎯</div>
+                    <div className="flex justify-center"><Icon name="perfil-metas" size={36} /></div>
                     <div className="mt-1 text-sm font-semibold">Minhas metas</div>
                   </button>
                 </section>
 
                 {/* Configurações e conta */}
                 <section className="divide-y divide-white/10 overflow-hidden rounded-2xl border border-white/10 bg-slate-900">
-                  <Row icon="🏦" text="Bancos e cartões (físico e virtual)" onClick={() => router.push('/perfil/bancos')} />
-                  <Row icon="🏷️" text="Categorias" onClick={() => router.push('/perfil/categorias')} />
-                  <Row icon="🔔" text="Notificações" onClick={() => go('notif')} />
-                  <Row icon="🔒" text="Privacidade" onClick={() => go('privacy')} />
-                  <Row icon="📄" text="Política de privacidade" onClick={() => go('policy')} />
+                  <Row icon="perfil-bancos" text="Bancos e cartões (físico e virtual)" onClick={() => router.push('/perfil/bancos')} />
+                  <Row icon="perfil-notificacoes" text="Notificações" onClick={() => go('notif')} />
+                  <Row icon="perfil-privacidade" text="Privacidade" onClick={() => go('privacy')} />
+                  <Row icon="perfil-politica" text="Política de privacidade" onClick={() => go('policy')} />
                   <Row
-                    icon={light ? '☀️' : '🌙'}
+                    icon={light ? 'perfil-tema-claro' : 'perfil-tema-escuro'}
                     text={light ? 'Tema claro' : 'Tema escuro'}
                     right={<Toggle on={light} onChange={toggleTheme} name="Alternar tema claro" />}
                   />
-                  <Row icon="❓" text="Ajuda" onClick={() => go('help')} />
-                  <Row icon="🚪" text="Sair da conta" onClick={() => setConfirmOut(true)} danger />
+                  <Row icon="perfil-ajuda" text="Ajuda" onClick={() => go('help')} />
+                  <Row icon="perfil-sair" text="Sair da conta" onClick={() => setConfirmOut(true)} danger />
                 </section>
               </>
             )}
@@ -608,7 +614,7 @@ export default function Perfil() {
                 <div className="grid grid-cols-3 gap-2">
                   {parts.map((p) => (
                     <div key={p.key} className={`rounded-xl ${p.bg} p-3 text-center`}>
-                      <div className="text-lg">{p.icon}</div>
+                      <div className="flex justify-center"><Icon name={p.icon} size={28} /></div>
                       <div className={`text-xs ${p.text}`}>{p.label}</div>
                       <div className="text-lg font-bold">{p.pct}%</div>
                       <div className="text-xs text-slate-300">{brl((inc * p.pct) / 100)}</div>
@@ -622,7 +628,7 @@ export default function Perfil() {
             {/* ===== NOTIFICAÇÕES ===== */}
             {view === 'notif' && (
               <section className="divide-y divide-white/10 overflow-hidden rounded-2xl border border-white/10 bg-slate-900">
-                <Row icon="🔔" text="Receber notificações"
+                <Row icon="perfil-notificacoes" text="Receber notificações"
                   right={<Toggle on={notifOn} onChange={() => toggleNotifications()} name="Receber notificações" />} />
                 <p className="px-4 py-3 text-xs text-slate-400">
                   {perm === 'denied'
@@ -756,13 +762,18 @@ export default function Perfil() {
             {/* ===== AJUDA ===== */}
             {view === 'help' && (
               <>
-                <input
-                  className={input}
-                  type="search"
-                  placeholder="🔍 Buscar na ajuda (ex.: senha, recorrente, cartão)"
-                  value={helpQ}
-                  onChange={(x) => setHelpQ(x.target.value)}
-                />
+                <div className="relative">
+                  <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2">
+                    <Icon name="acao-busca" size={20} />
+                  </span>
+                  <input
+                    className={input + ' pl-11'}
+                    type="search"
+                    placeholder="Buscar na ajuda (ex.: senha, recorrente, cartão)"
+                    value={helpQ}
+                    onChange={(x) => setHelpQ(x.target.value)}
+                  />
+                </div>
 
                 {!hq && (
                   <button
@@ -771,7 +782,7 @@ export default function Perfil() {
                     className="flex w-full items-center gap-3 rounded-2xl border border-emerald-400/30 bg-emerald-500/10 p-4 text-left transition hover:bg-emerald-500/15"
                   >
                     <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-emerald-500/20 text-xl">
-                      🧭
+                      <Icon name="acao-bussola" size={24} />
                     </span>
                     <span className="min-w-0 flex-1">
                       <span className="block text-sm font-semibold">Rever tutorial do app</span>
@@ -779,7 +790,7 @@ export default function Perfil() {
                         Passo a passo pelas telas, mostrando cada recurso.
                       </span>
                     </span>
-                    <span className="text-slate-500">›</span>
+                    <Icon name="arrow-right" size={16} />
                   </button>
                 )}
 
@@ -793,7 +804,7 @@ export default function Perfil() {
                       {QUICK_START.map(([icon, t, d], n) => (
                         <li key={t} className="flex items-start gap-3">
                           <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-emerald-500/15 text-lg">
-                            {icon}
+                            <Icon name={icon} size={24} />
                           </span>
                           <div className="min-w-0">
                             <p className="text-sm font-medium">{n + 1}. {t}</p>
@@ -807,7 +818,7 @@ export default function Perfil() {
 
                 {helpGroups.length === 0 && (
                   <div className="rounded-2xl border border-dashed border-white/15 p-8 text-center">
-                    <p className="text-3xl">🤔</p>
+                    <div className="flex justify-center"><Icon name="acao-busca" size={40} /></div>
                     <p className="mt-2 font-medium">Nada encontrado</p>
                     <p className="text-sm text-slate-400">Tente outra palavra, como “senha”, “cartão” ou “meta”.</p>
                   </div>
@@ -816,7 +827,7 @@ export default function Perfil() {
                 {helpGroups.map((g) => (
                   <section key={g.id} className="space-y-2">
                     <h2 className="flex items-center gap-2 px-1 pt-2 text-sm font-semibold text-slate-300">
-                      <span>{g.icon}</span>
+                      <Icon name={g.icon} size={22} />
                       {g.title}
                     </h2>
                     {g.items.map(([q, a]) => (
@@ -827,7 +838,7 @@ export default function Perfil() {
                       >
                         <summary className="flex cursor-pointer list-none items-center gap-3 px-4 py-3.5 text-sm font-medium transition hover:bg-white/5 [&::-webkit-details-marker]:hidden">
                           <span className="flex-1">{q}</span>
-                          <span className="text-slate-500 transition group-open:rotate-90">›</span>
+                          <span className="transition group-open:rotate-90"><Icon name="arrow-right" size={14} /></span>
                         </summary>
                         <p className="border-t border-white/10 px-4 py-3 text-sm leading-relaxed text-slate-400">{a}</p>
                       </details>
@@ -851,7 +862,7 @@ export default function Perfil() {
             onClick={(ev) => ev.stopPropagation()}
             className="w-full max-w-sm space-y-4 rounded-2xl border border-white/10 bg-slate-900 p-6 text-center shadow-xl shadow-black/30"
           >
-            <div className="text-4xl">🚪</div>
+            <div className="flex justify-center"><Icon name="perfil-sair" size={48} /></div>
             <div>
               <h2 id="logout-title" className="text-lg font-bold">Sair da conta?</h2>
               <p className="mt-1 text-sm text-slate-400">

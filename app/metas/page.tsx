@@ -2,6 +2,7 @@
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { supabase } from '@/lib/supabase';
+import Icon from '@/components/Icon';
 
 const STEPS = Array.from({ length: 21 }, (_, i) => i * 5); // 0,5,...,100
 const PRESETS = [
@@ -79,9 +80,9 @@ export default function Metas() {
   }
 
   const parts = [
-    { key: 'essential', label: 'Essencial', icon: '🏠', pct: e, bar: 'bg-blue-500', text: 'text-blue-300', bg: 'bg-blue-500/10' },
-    { key: 'investment', label: 'Investimento', icon: '📈', pct: i, bar: 'bg-emerald-500', text: 'text-emerald-300', bg: 'bg-emerald-500/10' },
-    { key: 'free', label: 'Livre', icon: '🎉', pct: f, bar: 'bg-amber-500', text: 'text-amber-300', bg: 'bg-amber-500/10' },
+    { key: 'essential', label: 'Essencial', icon: 'bucket-essencial', pct: e, bar: 'bg-blue-500', text: 'text-blue-300', bg: 'bg-blue-500/10' },
+    { key: 'investment', label: 'Investimento', icon: 'bucket-investimento', pct: i, bar: 'bg-emerald-500', text: 'text-emerald-300', bg: 'bg-emerald-500/10' },
+    { key: 'free', label: 'Livre', icon: 'bucket-livre', pct: f, bar: 'bg-amber-500', text: 'text-amber-300', bg: 'bg-amber-500/10' },
   ];
 
   const isError = msg.startsWith('Erro');
@@ -91,8 +92,8 @@ export default function Metas() {
       <div className="mx-auto max-w-2xl space-y-5 px-4 py-6 sm:px-6">
         {/* Cabeçalho */}
         <header>
-          <Link href="/dashboard" className="text-xs text-slate-400 hover:text-slate-200">
-            ← Dashboard
+          <Link href="/dashboard" className="inline-flex items-center gap-1 text-xs text-slate-400 hover:text-slate-200">
+            <Icon name="arrow-left" size={16} /> Dashboard
           </Link>
           <h1 className="text-2xl font-bold tracking-tight">Metas</h1>
         </header>
@@ -106,7 +107,10 @@ export default function Metas() {
                 : 'border-emerald-400/30 bg-emerald-500/10 text-emerald-300'
             }`}
           >
-            {msg}
+            <span className="flex items-center gap-2">
+              {!isError && msg !== 'Salvando...' && <Icon name="acao-sucesso" size={20} />}
+              <span>{msg.replace(' ✅', '')}</span>
+            </span>
           </div>
         )}
 
@@ -217,7 +221,7 @@ export default function Metas() {
               <div className="grid grid-cols-3 gap-2">
                 {parts.map((p) => (
                   <div key={p.key} className={`rounded-xl ${p.bg} p-3 text-center`}>
-                    <div className="text-lg">{p.icon}</div>
+                    <div className="flex justify-center"><Icon name={p.icon} size={28} /></div>
                     <div className={`text-xs ${p.text}`}>{p.label}</div>
                     <div className="text-lg font-bold">{p.pct}%</div>
                     <div className="text-xs text-slate-300">{brl((inc * p.pct) / 100)}</div>

@@ -2,15 +2,16 @@
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { supabase } from '@/lib/supabase';
+import Icon from '@/components/Icon';
 
 type Bucket = 'essential' | 'investment' | 'free';
 type Kind = 'expense' | 'income';
 type Cat = { id: string; name: string; bucket: Bucket; kind: string | null };
 
-const BUCKETS: { key: Bucket; label: string; cls: string }[] = [
-  { key: 'essential', label: 'Essencial', cls: 'bg-blue-500/15 text-blue-300' },
-  { key: 'free', label: 'Livre', cls: 'bg-amber-500/15 text-amber-300' },
-  { key: 'investment', label: 'Investimento', cls: 'bg-emerald-500/15 text-emerald-300' },
+const BUCKETS: { key: Bucket; label: string; cls: string; icon: string }[] = [
+  { key: 'essential', label: 'Essencial', cls: 'bg-blue-500/15 text-blue-300', icon: 'bucket-essencial' },
+  { key: 'free', label: 'Livre', cls: 'bg-amber-500/15 text-amber-300', icon: 'bucket-livre' },
+  { key: 'investment', label: 'Investimento', cls: 'bg-emerald-500/15 text-emerald-300', icon: 'bucket-investimento' },
 ];
 
 const input =
@@ -171,21 +172,22 @@ export default function Categorias() {
     <main className="min-h-screen bg-slate-950 pb-28 text-slate-100">
       <div className="mx-auto max-w-2xl space-y-5 px-4 py-6 sm:px-6">
         <header>
-          <Link href="/perfil" className="text-xs text-slate-400 hover:text-slate-200">
-            ← Perfil
+          <Link href="/perfil" className="inline-flex items-center gap-1 text-xs text-slate-400 hover:text-slate-200">
+            <Icon name="arrow-left" size={16} /> Perfil
           </Link>
           <h1 className="text-2xl font-bold tracking-tight">Categorias</h1>
         </header>
 
         {msg && !editing && !toDelete && (
           <div
-            className={`rounded-xl border px-4 py-3 text-sm ${
+            className={`flex items-center gap-2 rounded-xl border px-4 py-3 text-sm ${
               isError
                 ? 'border-red-400/30 bg-red-500/10 text-red-300'
                 : 'border-emerald-400/30 bg-emerald-500/10 text-emerald-300'
             }`}
           >
-            {msg}
+            {!isError && <Icon name="acao-sucesso" size={20} />}
+            <span>{msg.replace(/\s*✅/g, '')}</span>
           </div>
         )}
 
@@ -230,11 +232,11 @@ export default function Categorias() {
                     key={b.key}
                     type="button"
                     onClick={() => setBucket(b.key)}
-                    className={`rounded-lg px-1 py-2 text-xs font-medium transition sm:text-sm ${
+                    className={`flex items-center justify-center gap-1.5 rounded-lg px-1 py-2 text-xs font-medium transition sm:text-sm ${
                       bucket === b.key ? 'bg-emerald-500 text-slate-950' : 'text-slate-300 hover:bg-white/5'
                     }`}
                   >
-                    {b.label}
+                    <Icon name={b.icon} size={18} /> {b.label}
                   </button>
                 ))}
               </div>
@@ -265,8 +267,8 @@ export default function Categorias() {
                   <div className="min-w-0 flex-1">
                     <p className="truncate font-medium">{c.name}</p>
                     {!isIncome && b && (
-                      <span className={`mt-1 inline-block rounded-full px-2 py-0.5 text-[11px] font-semibold ${b.cls}`}>
-                        {b.label}
+                      <span className={`mt-1 inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-semibold ${b.cls}`}>
+                        <Icon name={b.icon} size={14} /> {b.label}
                       </span>
                     )}
                   </div>
@@ -274,17 +276,17 @@ export default function Categorias() {
                     type="button"
                     onClick={() => openEdit(c)}
                     aria-label={`Editar ${c.name}`}
-                    className="flex h-10 w-10 items-center justify-center rounded-full text-lg transition hover:bg-white/10"
+                    className="flex h-10 w-10 items-center justify-center rounded-full transition hover:bg-white/10"
                   >
-                    ✏️
+                    <Icon name="acao-editar" size={24} />
                   </button>
                   <button
                     type="button"
                     onClick={() => askDelete(c)}
                     aria-label={`Excluir ${c.name}`}
-                    className="flex h-10 w-10 items-center justify-center rounded-full text-lg transition hover:bg-red-500/15"
+                    className="flex h-10 w-10 items-center justify-center rounded-full transition hover:bg-red-500/15"
                   >
-                    🗑️
+                    <Icon name="acao-excluir" size={24} />
                   </button>
                 </li>
               );
@@ -329,11 +331,11 @@ export default function Categorias() {
                       key={b.key}
                       type="button"
                       onClick={() => setEditBucket(b.key)}
-                      className={`rounded-lg px-1 py-2 text-xs font-medium transition sm:text-sm ${
+                      className={`flex items-center justify-center gap-1.5 rounded-lg px-1 py-2 text-xs font-medium transition sm:text-sm ${
                         editBucket === b.key ? 'bg-emerald-500 text-slate-950' : 'text-slate-300 hover:bg-white/5'
                       }`}
                     >
-                      {b.label}
+                      <Icon name={b.icon} size={18} /> {b.label}
                     </button>
                   ))}
                 </div>

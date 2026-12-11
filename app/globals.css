@@ -50,6 +50,11 @@ html.light {
   --color-red-300: #b91c1c;
 }
 
+/* Ícones: versão clara só no tema claro */
+.icon-light { display: none; }
+html.light .icon-dark { display: none; }
+html.light .icon-light { display: inline-block; }
+
 /* Itens que devem continuar brancos */
 html.light .bg-white { background-color: #ffffff; }
 html.light .text-white,

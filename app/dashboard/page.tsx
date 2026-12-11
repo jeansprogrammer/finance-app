@@ -3,13 +3,14 @@ import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { supabase } from '@/lib/supabase';
 import Image from 'next/image';
+import Icon from '@/components/Icon';
 
 type Bucket = 'essential' | 'investment' | 'free';
 
 const BUCKETS: { key: Bucket; label: string; icon: string; bar: string; dot: string }[] = [
-  { key: 'essential', label: 'Essencial', icon: '🏠', bar: 'bg-blue-500', dot: 'bg-blue-500' },
-  { key: 'investment', label: 'Investimento', icon: '📈', bar: 'bg-emerald-500', dot: 'bg-emerald-500' },
-  { key: 'free', label: 'Livre', icon: '🎉', bar: 'bg-amber-500', dot: 'bg-amber-500' },
+  { key: 'essential', label: 'Essencial', icon: 'bucket-essencial', bar: 'bg-blue-500', dot: 'bg-blue-500' },
+  { key: 'investment', label: 'Investimento', icon: 'bucket-investimento', bar: 'bg-emerald-500', dot: 'bg-emerald-500' },
+  { key: 'free', label: 'Livre', icon: 'bucket-livre', bar: 'bg-amber-500', dot: 'bg-amber-500' },
 ];
 
 const brl = (n: number) =>
@@ -252,7 +253,7 @@ function CardsCarousel() {
         <div className="h-48 animate-pulse rounded-2xl bg-white/5" />
       ) : list.length === 0 ? (
         <div className="rounded-2xl border border-dashed border-white/15 p-8 text-center">
-          <p className="text-3xl">💳</p>
+          <div className="flex justify-center"><Icon name="acao-cartao" size={48} /></div>
           <p className="mt-2 text-sm font-medium">Nenhum cartão cadastrado</p>
           <p className="text-xs text-slate-400">Cadastre seus bancos e cartões para vê-los aqui.</p>
         </div>
@@ -296,8 +297,14 @@ function CardsCarousel() {
 
                   <div className="relative flex items-start justify-between gap-2">
                     <span className="truncate text-sm font-bold tracking-tight">{bankName(c.bank_id)}</span>
-                    <span className="shrink-0 rounded-full bg-black/25 px-2 py-0.5 text-[9px] font-semibold">
-                      {virtual ? '📱 Virtual' : 'Crédito'}
+                    <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-black/25 px-2 py-0.5 text-[9px] font-semibold">
+                      {virtual ? (
+                        <>
+                          <Icon name="acao-celular" size={12} /> Virtual
+                        </>
+                      ) : (
+                        'Crédito'
+                      )}
                     </span>
                   </div>
 
@@ -358,9 +365,9 @@ function CardsCarousel() {
 
       <Link
         href="/perfil/bancos"
-        className="block w-full rounded-xl border border-white/10 bg-white/5 py-3 text-center text-sm font-semibold transition hover:bg-white/10"
+        className="flex w-full items-center justify-center gap-2 rounded-xl border border-white/10 bg-white/5 py-3 text-center text-sm font-semibold transition hover:bg-white/10"
       >
-        🏦 Ir para bancos e cartões
+        <Icon name="perfil-bancos" size={22} /> Ir para bancos e cartões
       </Link>
     </section>
   );
@@ -477,7 +484,7 @@ export default function Dashboard() {
             aria-label="Perfil"
             className="flex h-11 w-11 items-center justify-center rounded-full bg-slate-800 text-xl ring-2 ring-white/20 transition hover:bg-slate-700"
           >
-            👤
+            <Icon name="nav-perfil" size={44} className="rounded-full" />
           </Link>
         </nav>
 
@@ -489,10 +496,10 @@ export default function Dashboard() {
         {/* Seletor de mês */}
         <div className="flex items-center justify-between rounded-full border border-white/10 bg-slate-900 p-1">
           <button onClick={() => shift(-1)} aria-label="Mês anterior"
-            className="h-9 w-9 rounded-full hover:bg-white/10">◀</button>
+            className="flex h-9 w-9 items-center justify-center rounded-full hover:bg-white/10"><Icon name="arrow-left" size={24} /></button>
           <span className="font-semibold">{monthLabel}</span>
           <button onClick={() => shift(1)} aria-label="Próximo mês"
-            className="h-9 w-9 rounded-full hover:bg-white/10">▶</button>
+            className="flex h-9 w-9 items-center justify-center rounded-full hover:bg-white/10"><Icon name="arrow-right" size={24} /></button>
         </div>
 
         {err && (
@@ -569,7 +576,7 @@ export default function Dashboard() {
                 <Link key={key} href={HREF[key]} className="block space-y-3 rounded-2xl border border-white/10 bg-slate-900 p-4 transition hover:border-white/20 active:scale-[0.99]">
                   <div className="flex items-center justify-between">
                     <div className="flex items-center gap-2">
-                      <span className="text-xl">{icon}</span>
+                      <Icon name={icon} size={32} />
                       <b>{label}</b>
                       <span className="text-xs opacity-60">{pct[key]}% da renda</span>
                     </div>
