@@ -102,9 +102,8 @@ function CategoryChart({ data }: { data: CatSlice[] }) {
                 onMouseEnter={() => setHover(i)}
                 onMouseLeave={() => setHover(null)}
                 onClick={() => setPinned(pinned === i ? null : i)}
-                className={`flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left text-sm transition ${
-                  active === i ? 'bg-white/10' : 'hover:bg-white/5'
-                }`}
+                className={`flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left text-sm transition ${active === i ? 'bg-white/10' : 'hover:bg-white/5'
+                  }`}
               >
                 <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ background: PALETTE[i % PALETTE.length] }} />
                 <span className="min-w-0 flex-1 truncate">{d.name}</span>
@@ -140,7 +139,8 @@ const CARD_THEMES = [
 ];
 const GAP = 12;
 
-function CardsCarousel() {
+function CardsCarousel({ month }: { month: Date }) {
+  const faturaLabel = month.toLocaleDateString('pt-BR', { month: 'long' });
   const [banks, setBanks] = useState<BankRow[]>([]);
   const [cards, setCards] = useState<CardRow[]>([]);
   const [used, setUsed] = useState<Record<string, number>>({});
@@ -151,8 +151,8 @@ function CardsCarousel() {
 
   useEffect(() => {
     (async () => {
-      const n = new Date();
-      const start = `${n.getFullYear()}-${String(n.getMonth() + 1).padStart(2, '0')}-01`;
+      // mês da fatura (dia 1), igual ao ref_month usado em Lançamentos
+      const start = `${month.getFullYear()}-${String(month.getMonth() + 1).padStart(2, '0')}-01`;
       const [b, c, t] = await Promise.all([
         supabase.from('banks').select('id, name').order('name'),
         supabase
@@ -165,7 +165,7 @@ function CardsCarousel() {
           .eq('type', 'expense')
           .eq('payment_method', 'credito')
           .not('card_id', 'is', null)
-          .gte('date', start),
+          .eq('ref_month', start),
       ]);
       const sum: Record<string, number> = {};
       (t.data ?? []).forEach((r: any) => {
@@ -176,7 +176,7 @@ function CardsCarousel() {
       setUsed(sum);
       setLoading(false);
     })();
-  }, []);
+  }, [month]);
 
   const bankName = (id: string) => banks.find((b) => b.id === id)?.name ?? 'Banco';
   const bankIndex = (id: string) => Math.max(0, banks.findIndex((b) => b.id === id));
@@ -240,7 +240,10 @@ function CardsCarousel() {
   return (
     <section className="space-y-4 rounded-2xl border border-white/10 bg-slate-900 p-5">
       <div className="flex items-center justify-between">
-        <h2 className="font-semibold">Meus cartões</h2>
+        <div>
+          <h2 className="font-semibold">Meus cartões</h2>
+          <p className="text-xs capitalize text-slate-400">Fatura de {faturaLabel}</p>
+        </div>
         {list.length > 0 && (
           <span className="text-xs text-slate-400">
             {idx + 1} de {list.length}
@@ -273,7 +276,7 @@ function CardsCarousel() {
               const u = virtual
                 ? used[c.id] ?? 0
                 : (used[c.id] ?? 0) +
-                  cards.filter((v) => v.parent_card_id === c.id).reduce((s, v) => s + (used[v.id] ?? 0), 0);
+                cards.filter((v) => v.parent_card_id === c.id).reduce((s, v) => s + (used[v.id] ?? 0), 0);
               const pct = !virtual && c.limit_cents > 0 ? Math.min(100, (u / c.limit_cents) * 100) : 0;
               return (
                 <div
@@ -287,9 +290,8 @@ function CardsCarousel() {
                     if (e.key === 'ArrowLeft') goTo(idx - 1);
                   }}
                   style={{ color: '#fff' }}
-                  className={`relative flex aspect-[1.586/1] w-[57%] min-w-[220px] shrink-0 snap-start flex-col justify-between overflow-hidden rounded-xl bg-gradient-to-br p-3 shadow-lg shadow-black/30 ${
-                    CARD_THEMES[bankIndex(c.bank_id) % CARD_THEMES.length]
-                  }`}
+                  className={`relative flex aspect-[1.586/1] w-[57%] min-w-[220px] shrink-0 snap-start flex-col justify-between overflow-hidden rounded-xl bg-gradient-to-br p-3 shadow-lg shadow-black/30 ${CARD_THEMES[bankIndex(c.bank_id) % CARD_THEMES.length]
+                    }`}
                 >
                   <div className="pointer-events-none absolute -right-6 -top-6 h-24 w-24 rounded-full bg-black/10" />
                   <div className="pointer-events-none absolute -bottom-10 -left-6 h-28 w-28 rounded-full bg-black/10" />
@@ -325,7 +327,7 @@ function CardsCarousel() {
                     </div>
                     {virtual ? (
                       <p className="text-[9px] leading-tight opacity-80">
-                        Usa o limite do cartão •••• {parent?.last4 ?? '—'} · Usado {brlC(u)}
+                        Usa o limite do cartão •••• {parent?.last4 ?? '—'} · Fatura {brlC(u)}
                       </p>
                     ) : (
                       <div>
@@ -333,7 +335,7 @@ function CardsCarousel() {
                           <div className="h-full rounded-full" style={{ width: `${pct}%`, background: '#fff' }} />
                         </div>
                         <div className="mt-0.5 flex justify-between text-[9px] opacity-85">
-                          <span>Usado {brlC(u)}</span>
+                          <span>Fatura {brlC(u)}</span>
                           <span>Disp. {brlC(Math.max(0, c.limit_cents - u))}</span>
                         </div>
                       </div>
@@ -352,9 +354,8 @@ function CardsCarousel() {
                   type="button"
                   aria-label={`Ir para o cartão ${i + 1}`}
                   onClick={() => goTo(i)}
-                  className={`h-1.5 rounded-full transition-all ${
-                    i === idx ? 'w-5 bg-emerald-400' : 'w-1.5 bg-white/20'
-                  }`}
+                  className={`h-1.5 rounded-full transition-all ${i === idx ? 'w-5 bg-emerald-400' : 'w-1.5 bg-white/20'
+                    }`}
                 />
               ))}
             </div>
@@ -545,7 +546,7 @@ export default function Dashboard() {
               </div>
             </section>
 
-            <CardsCarousel />
+            <CardsCarousel month={month} />
 
             <CategoryChart data={byCat} />
 
