@@ -3,6 +3,8 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { supabase } from '@/lib/supabase';
 import Icon from '@/components/Icon';
+import { brl, usePrivacy } from '@/lib/privacy';
+import EyeToggle from '@/components/EyeToggle';
 
 type Cat = { id: string | number; name: string; kind?: string; bucket?: string };
 type Rec = {
@@ -31,8 +33,6 @@ const PAY_INCOME: Record<string, string> = {
 };
 const ALL_PAY: Record<string, string> = { ...PAY_LABEL, ...PAY_INCOME };
 const PAGE_SIZE = 10;
-const brl = (n: number) =>
-  n.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 const pad = (n: number) => String(n).padStart(2, '0');
 const monthStart = (d = new Date()) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-01`;
 
@@ -48,6 +48,7 @@ const select = input + ' appearance-none';
 const label = 'mb-1 block text-xs font-medium uppercase tracking-wide text-slate-400';
 
 export default function Recorrentes() {
+  usePrivacy();
   const [cats, setCats] = useState<Cat[]>([]);
   const [recs, setRecs] = useState<Rec[]>([]);
   const [loading, setLoading] = useState(true);
@@ -275,13 +276,14 @@ export default function Recorrentes() {
     <main className="min-h-screen bg-slate-950 text-slate-100">
       <div className="mx-auto max-w-2xl space-y-5 px-4 py-6 sm:px-6">
         {/* Cabeçalho */}
-        <header className="flex items-center justify-between">
-          <div>
+        <header className="flex items-center gap-2">
+          <div className="mr-auto">
             <Link href="/dashboard" className="inline-flex items-center gap-1 text-xs text-slate-400 hover:text-slate-200">
               <Icon name="arrow-left" size={16} /> Dashboard
             </Link>
             <h1 className="text-2xl font-bold tracking-tight">Recorrentes</h1>
           </div>
+          <EyeToggle />
           <button
             type="button"
             onClick={() => setFilterOpen(true)}
@@ -297,14 +299,14 @@ export default function Recorrentes() {
           </button>
         </header>
 
+
         {/* Aviso */}
         {msg && (
           <div
-            className={`rounded-xl border px-4 py-3 text-sm ${
-              isError
+            className={`rounded-xl border px-4 py-3 text-sm ${isError
                 ? 'border-red-400/30 bg-red-500/10 text-red-300'
                 : 'border-emerald-400/30 bg-emerald-500/10 text-emerald-300'
-            }`}
+              }`}
           >
             <span className="flex items-center gap-2">
               {!isError && msg !== 'Salvando...' && msg !== 'Gerando...' && <Icon name="acao-sucesso" size={20} />}
@@ -373,13 +375,12 @@ export default function Recorrentes() {
                     setCat('');
                     setPay(k === 'income' ? 'conta_salario' : 'credito');
                   }}
-                  className={`rounded-lg py-2.5 text-sm font-semibold transition ${
-                    kind === k
+                  className={`rounded-lg py-2.5 text-sm font-semibold transition ${kind === k
                       ? k === 'expense'
                         ? 'bg-red-500 text-white'
                         : 'bg-emerald-500 text-slate-950'
                       : 'text-slate-300 hover:bg-white/5'
-                  }`}
+                    }`}
                 >
                   {k === 'expense' ? 'Despesa' : 'Receita'}
                 </button>
@@ -423,9 +424,8 @@ export default function Recorrentes() {
                     key={k}
                     type="button"
                     onClick={() => setPay(k)}
-                    className={`rounded-lg py-2 text-xs font-medium transition sm:text-sm ${
-                      pay === k ? 'bg-emerald-500 text-slate-950' : 'text-slate-300 hover:bg-white/5'
-                    }`}
+                    className={`rounded-lg py-2 text-xs font-medium transition sm:text-sm ${pay === k ? 'bg-emerald-500 text-slate-950' : 'text-slate-300 hover:bg-white/5'
+                      }`}
                   >
                     {v}
                   </button>
@@ -572,9 +572,8 @@ export default function Recorrentes() {
                         setBucketFilter(k);
                         setCatFilter('all');
                       }}
-                      className={`rounded-lg py-2 text-sm font-medium transition ${
-                        bucketFilter === k ? 'bg-emerald-500 text-slate-950' : 'text-slate-300 hover:bg-white/5'
-                      }`}
+                      className={`rounded-lg py-2 text-sm font-medium transition ${bucketFilter === k ? 'bg-emerald-500 text-slate-950' : 'text-slate-300 hover:bg-white/5'
+                        }`}
                     >
                       {v}
                     </button>
@@ -605,9 +604,8 @@ export default function Recorrentes() {
                       key={k}
                       type="button"
                       onClick={() => setTypeFilter(k)}
-                      className={`rounded-lg py-2 text-sm font-medium transition ${
-                        typeFilter === k ? 'bg-emerald-500 text-slate-950' : 'text-slate-300 hover:bg-white/5'
-                      }`}
+                      className={`rounded-lg py-2 text-sm font-medium transition ${typeFilter === k ? 'bg-emerald-500 text-slate-950' : 'text-slate-300 hover:bg-white/5'
+                        }`}
                     >
                       {v}
                     </button>
@@ -623,9 +621,8 @@ export default function Recorrentes() {
                       key={k}
                       type="button"
                       onClick={() => setSortBy(k)}
-                      className={`rounded-lg py-2 text-sm font-medium transition ${
-                        sortBy === k ? 'bg-emerald-500 text-slate-950' : 'text-slate-300 hover:bg-white/5'
-                      }`}
+                      className={`rounded-lg py-2 text-sm font-medium transition ${sortBy === k ? 'bg-emerald-500 text-slate-950' : 'text-slate-300 hover:bg-white/5'
+                        }`}
                     >
                       {v}
                     </button>
@@ -637,9 +634,8 @@ export default function Recorrentes() {
                       key={k}
                       type="button"
                       onClick={() => setSortDir(k)}
-                      className={`rounded-lg py-2 text-sm font-medium transition ${
-                        sortDir === k ? 'bg-emerald-500 text-slate-950' : 'text-slate-300 hover:bg-white/5'
-                      }`}
+                      className={`rounded-lg py-2 text-sm font-medium transition ${sortDir === k ? 'bg-emerald-500 text-slate-950' : 'text-slate-300 hover:bg-white/5'
+                        }`}
                     >
                       {v}
                     </button>
@@ -678,13 +674,12 @@ export default function Recorrentes() {
                 const st = !r.active
                   ? { text: 'Desativado', cls: 'bg-white/10 text-slate-300' }
                   : done
-                  ? { text: 'Gerado', cls: 'bg-emerald-500/15 text-emerald-300' }
-                  : { text: 'Pendente', cls: 'bg-amber-500/15 text-amber-300' };
+                    ? { text: 'Gerado', cls: 'bg-emerald-500/15 text-emerald-300' }
+                    : { text: 'Pendente', cls: 'bg-amber-500/15 text-amber-300' };
                 return (
                   <article key={r.id}
-                    className={`rounded-2xl border border-white/10 bg-slate-900 p-4 transition hover:border-white/20 ${
-                      r.active ? '' : 'opacity-60'
-                    }`}>
+                    className={`rounded-2xl border border-white/10 bg-slate-900 p-4 transition hover:border-white/20 ${r.active ? '' : 'opacity-60'
+                      }`}>
                     <div className="flex items-start gap-3">
                       <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-emerald-500/15 text-sm font-bold text-emerald-300">
                         {pad(r.day_of_month)}
@@ -708,30 +703,30 @@ export default function Recorrentes() {
                         </div>
 
                         <div className="mt-3 flex items-center justify-between gap-3 text-xs">
-                              <div className="flex items-center gap-4">
-                                <button onClick={() => openEdit(r)} className="inline-flex items-center gap-1.5 text-slate-300 hover:text-white">
-                                  <Icon name="acao-editar" size={18} /> Editar
-                                </button>
-                                <button onClick={() => setDelRec(r)} className="inline-flex items-center gap-1.5 text-red-300 hover:text-red-200">
-                                  <Icon name="acao-excluir" size={18} /> Remover
-                                </button>
-                              </div>
-                              <div className="flex items-center gap-2 text-slate-300">
-                                <span>{r.active ? 'Recorrente' : 'Não recorrente'}</span>
-                                <button
-                                  type="button"
-                                  role="switch"
-                                  aria-checked={r.active}
-                                  aria-label="Recorrente"
-                                  onClick={() => toggle(r)}
-                                  className={`relative h-6 w-11 shrink-0 rounded-full transition ${r.active ? 'bg-emerald-500' : 'bg-white/15'}`}
-                                >
-                                  <span
-                                    className={`absolute top-0.5 h-5 w-5 rounded-full bg-white transition-all ${r.active ? 'left-[22px]' : 'left-0.5'}`}
-                                  />
-                                </button>
-                              </div>
-                            </div>
+                          <div className="flex items-center gap-4">
+                            <button onClick={() => openEdit(r)} className="inline-flex items-center gap-1.5 text-slate-300 hover:text-white">
+                              <Icon name="acao-editar" size={18} /> Editar
+                            </button>
+                            <button onClick={() => setDelRec(r)} className="inline-flex items-center gap-1.5 text-red-300 hover:text-red-200">
+                              <Icon name="acao-excluir" size={18} /> Remover
+                            </button>
+                          </div>
+                          <div className="flex items-center gap-2 text-slate-300">
+                            <span>{r.active ? 'Recorrente' : 'Não recorrente'}</span>
+                            <button
+                              type="button"
+                              role="switch"
+                              aria-checked={r.active}
+                              aria-label="Recorrente"
+                              onClick={() => toggle(r)}
+                              className={`relative h-6 w-11 shrink-0 rounded-full transition ${r.active ? 'bg-emerald-500' : 'bg-white/15'}`}
+                            >
+                              <span
+                                className={`absolute top-0.5 h-5 w-5 rounded-full bg-white transition-all ${r.active ? 'left-[22px]' : 'left-0.5'}`}
+                              />
+                            </button>
+                          </div>
+                        </div>
                       </div>
                     </div>
                   </article>
