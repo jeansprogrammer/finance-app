@@ -18,6 +18,7 @@ const CARD = {
 type Cat = { id: string | number; name: string; bucket: string; kind?: string };
 type Tx = Record<string, any>;
 type Row = Record<string, any>;
+type EditGroup = { group: string; number: number; total: number; sum: number };
 const PAY_EXTRA: Record<string, string> = { conta_salario: 'Conta salário' };
 const PAY_INCOME: Record<string, string> = { conta_salario: 'Conta salário', pix: 'Pix', dinheiro: 'Dinheiro' };
 
@@ -37,6 +38,7 @@ const PAY_LABEL: Record<string, string> = {
   pix: 'Pix',
   dinheiro: 'Dinheiro',
 };
+const SPLIT_PAY = ['credito', 'pix', 'dinheiro'];
 
 const brl = (n: number) =>
   n.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
@@ -46,6 +48,14 @@ const today = () => {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 };
 const monthIso = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-01`;
+const stripN = (s: string) => s.replace(/\s*\(\d+\/\d+\)\s*$/, '').trim();
+// soma k meses a uma data ISO, mantendo o dia (ou o último dia do mês, se não existir)
+const shiftIso = (iso: string, k: number, day: number) => {
+  const [y, m] = iso.split('-').map(Number);
+  const last = new Date(y, m - 1 + k + 1, 0).getDate();
+  const dt = new Date(y, m - 1 + k, Math.min(day, last));
+  return `${dt.getFullYear()}-${pad(dt.getMonth() + 1)}-${pad(dt.getDate())}`;
+};
 
 const input =
   'w-full rounded-xl border border-white/10 bg-white/5 min-h-[46px] min-w-0 max-w-full appearance-none px-4 py-3 text-base sm:text-sm placeholder:text-slate-500 outline-none transition focus:border-emerald-400/60 focus:ring-2 focus:ring-emerald-400/20';
@@ -62,6 +72,7 @@ export default function Lancamentos() {
   const [loading, setLoading] = useState(true);
   const [open, setOpen] = useState(false);
   const [editing, setEditing] = useState<string | number | null>(null);
+  const [editGroup, setEditGroup] = useState<EditGroup | null>(null);
   const [desc, setDesc] = useState('');
   const [amount, setAmount] = useState('');
   const [date, setDate] = useState('');
@@ -82,6 +93,7 @@ export default function Lancamentos() {
   const [sortDir, setSortDir] = useState<'desc' | 'asc'>('desc');
   const [filterOpen, setFilterOpen] = useState(false);
   const [q, setQ] = useState('');
+  const [installments, setInstallments] = useState('1');
   const PAGE_SIZE = 10;
   const [visible, setVisible] = useState(PAGE_SIZE);
   const sentinelRef = useRef<HTMLDivElement | null>(null);
@@ -104,7 +116,7 @@ export default function Lancamentos() {
     sessionStorage.setItem(
       DRAFT_KEY,
       JSON.stringify({
-        editing, desc, amount, date, cat, pay, bank, card, editType, recurring,
+        editing, editGroup, desc, amount, date, cat, pay, bank, card, editType, recurring, installments,
         month: month.getTime(),
         banksBefore: banks.map((b) => String(b.id)),
       })
@@ -205,6 +217,7 @@ export default function Lancamentos() {
     try {
       const d = JSON.parse(raw);
       setEditing(d.editing ?? null);
+      setEditGroup(d.editGroup ?? null);
       setDesc(d.desc ?? '');
       setAmount(d.amount ?? '');
       setDate(d.date || today());
@@ -214,6 +227,7 @@ export default function Lancamentos() {
       setCard(d.card ?? '');
       setEditType(d.editType ?? 'expense');
       setRecurring(!!d.recurring);
+      setInstallments(d.installments ?? '1');
       if (d.month) setMonth(new Date(d.month));
       pendingBanks.current = d.banksBefore ?? [];
       setOpen(true);
@@ -240,6 +254,7 @@ export default function Lancamentos() {
 
   function reset() {
     setEditing(null);
+    setEditGroup(null);
     setDesc('');
     setAmount('');
     setDate(today());
@@ -249,8 +264,103 @@ export default function Lancamentos() {
     setCard('');
     setEditType('expense');
     setRecurring(false);
+    setInstallments('1');
     setRecId(null);
     setOpen(false);
+  }
+
+  // Edita a quantidade de parcelas de um grupo. Os meses são calculados a partir da 1ª parcela.
+  async function saveGroup(payload: Record<string, any>): Promise<string | null> {
+    if (!editGroup) return null;
+    const g = editGroup.group;
+    const oldN = editGroup.total;
+    const newN = Math.min(Math.max(Number(installments) || 1, 1), 24);
+    const nameFallback = cats.find((c) => String(c.id) === cat)?.name || 'Despesa';
+    const baseName = desc.trim() || nameFallback;
+    const descKey = COL.desc ?? 'description';
+    const nameOf = (b: string, i: number) => (newN > 1 ? `${b} (${i}/${newN})` : b);
+
+    // Quantidade igual: só salva esta parcela
+    if (newN === oldN) {
+      const { error } = await supabase
+        .from('transactions')
+        .update({ ...payload, [descKey]: nameOf(baseName, editGroup.number) })
+        .eq('id', editing);
+      return error ? error.message : null;
+    }
+
+    const { data: gr, error: ge } = await supabase
+      .from('transactions')
+      .select('*')
+      .eq('installment_group', g)
+      .order('installment_number');
+    if (ge) return ge.message;
+    const rowsG: Row[] = gr ?? [];
+    if (!rowsG.length) return 'parcelas não encontradas.';
+
+    const total = rowsG.reduce((s, r) => s + (Number(r[COL.amount]) || 0), 0);
+    const base = Math.floor(total / newN);
+    const amountOf = (i: number) => (i === newN ? total - base * (newN - 1) : base);
+
+    // 1) Reduziu: exclui as últimas parcelas
+    if (rowsG.some((r) => Number(r.installment_number) > newN)) {
+      const { error } = await supabase
+        .from('transactions')
+        .delete()
+        .eq('installment_group', g)
+        .gt('installment_number', newN);
+      if (error) return error.message;
+    }
+
+    // 2) Atualiza as parcelas que ficam (novo total, valor e nome n/N)
+    const keep = rowsG.filter((r) => Number(r.installment_number) <= newN);
+    const results = await Promise.all(
+      keep.map((r) => {
+        const n = Number(r.installment_number);
+        const isCur = String(r.id) === String(editing);
+        const b = isCur ? baseName : stripN(String(r[descKey] ?? '')) || nameFallback;
+        return supabase
+          .from('transactions')
+          .update({
+            ...(isCur ? payload : {}),
+            [COL.amount]: amountOf(n),
+            [descKey]: nameOf(b, n),
+            installment_group: newN > 1 ? g : null,
+            installment_number: newN > 1 ? n : null,
+            installment_total: newN > 1 ? newN : null,
+          })
+          .eq('id', r.id);
+      })
+    );
+    const failed = results.find((r) => r.error);
+    if (failed?.error) return failed.error.message;
+
+    // 3) Aumentou: cria as novas parcelas, um mês depois da outra, a partir da 1ª
+    const lastN = Math.max(...rowsG.map((r) => Number(r.installment_number) || 0));
+    if (newN > lastN) {
+      const firstDay = Math.max(...rowsG.map((r) => Number(String(r[COL.date]).slice(8, 10)) || 1));
+      const r0 = rowsG[0];
+      const first = shiftIso(String(r0[COL.date]), -((Number(r0.installment_number) || 1) - 1), firstDay);
+      const { data: u } = await supabase.auth.getUser();
+      if (!u.user) return 'faça login.';
+      const newRows = Array.from({ length: newN - lastN }, (_, k) => {
+        const i = lastN + 1 + k;
+        return {
+          ...payload,
+          user_id: u.user!.id,
+          type: 'expense',
+          [COL.amount]: amountOf(i),
+          [COL.date]: shiftIso(first, i - 1, firstDay),
+          [descKey]: nameOf(baseName, i),
+          installment_group: g,
+          installment_number: i,
+          installment_total: newN,
+        };
+      });
+      const { error } = await supabase.from('transactions').insert(newRows);
+      if (error) return error.message;
+    }
+    return null;
   }
 
   async function save(e: React.FormEvent) {
@@ -273,42 +383,47 @@ export default function Lancamentos() {
     if (COL.desc) payload[COL.desc] = desc;
 
     if (editing !== null) {
-      const { error } = await supabase.from('transactions').update(payload).eq('id', editing);
-      if (error) return setMsg('Erro: ' + error.message);
+      if (editGroup) {
+        const err = await saveGroup(payload);
+        if (err) return setMsg('Erro: ' + err);
+      } else {
+        const { error } = await supabase.from('transactions').update(payload).eq('id', editing);
+        if (error) return setMsg('Erro: ' + error.message);
 
-      if (recId) {
-        const { error: er } = await supabase
-          .from('recurring_transactions')
-          .update({ active: recurring })
-          .eq('id', recId);
-        if (er) return setMsg('Erro: lançamento salvo, mas falhou a recorrência: ' + er.message);
-      } else if (recurring) {
-        const cents = Math.round(value * 100);
-        const dayOfMonth = Number(date.slice(8, 10));
-        const rdesc = desc.trim() || cats.find((c) => String(c.id) === cat)?.name || 'Recorrente';
-        const { data: dup } = await supabase
-          .from('recurring_transactions')
-          .select('id')
-          .eq('type', editType)
-          .eq('description', rdesc)
-          .eq('amount_cents', cents)
-          .eq('day_of_month', dayOfMonth)
-          .limit(1);
-        if (!dup?.length) {
-          const { data: u } = await supabase.auth.getUser();
-          if (!u.user) return setMsg('Erro: faça login.');
-          const { error: er } = await supabase.from('recurring_transactions').insert({
-            user_id: u.user.id,
-            type: editType,
-            description: rdesc,
-            amount_cents: cents,
-            category_id: cat,
-            payment_method: pay,
-            day_of_month: dayOfMonth,
-            last_generated_month: `${date.slice(0, 7)}-01`,
-            start_date: date,
-          });
+        if (recId) {
+          const { error: er } = await supabase
+            .from('recurring_transactions')
+            .update({ active: recurring })
+            .eq('id', recId);
           if (er) return setMsg('Erro: lançamento salvo, mas falhou a recorrência: ' + er.message);
+        } else if (recurring) {
+          const cents = Math.round(value * 100);
+          const dayOfMonth = Number(date.slice(8, 10));
+          const rdesc = desc.trim() || cats.find((c) => String(c.id) === cat)?.name || 'Recorrente';
+          const { data: dup } = await supabase
+            .from('recurring_transactions')
+            .select('id')
+            .eq('type', editType)
+            .eq('description', rdesc)
+            .eq('amount_cents', cents)
+            .eq('day_of_month', dayOfMonth)
+            .limit(1);
+          if (!dup?.length) {
+            const { data: u } = await supabase.auth.getUser();
+            if (!u.user) return setMsg('Erro: faça login.');
+            const { error: er } = await supabase.from('recurring_transactions').insert({
+              user_id: u.user.id,
+              type: editType,
+              description: rdesc,
+              amount_cents: cents,
+              category_id: cat,
+              payment_method: pay,
+              day_of_month: dayOfMonth,
+              last_generated_month: `${date.slice(0, 7)}-01`,
+              start_date: date,
+            });
+            if (er) return setMsg('Erro: lançamento salvo, mas falhou a recorrência: ' + er.message);
+          }
         }
       }
     } else {
@@ -318,8 +433,32 @@ export default function Lancamentos() {
         payload.user_id = u.user.id;
       }
       payload.type = 'expense';
-      const { error } = await supabase.from('transactions').insert(payload);
+      const n = canSplit ? Math.min(Math.max(Number(installments) || 1, 1), 24) : 1;
+      const total = Math.round(value * 100);
+      const base = Math.floor(total / n);
+      const groupId = n > 1 ? crypto.randomUUID() : null;
+      const baseName = desc.trim() || cats.find((c) => String(c.id) === cat)?.name || 'Despesa';
+      const [y, m, d] = date.split('-').map(Number);
+      const rows = Array.from({ length: n }, (_, i) => {
+        const lastDay = new Date(y, m + i, 0).getDate();
+        const dt = new Date(y, m - 1 + i, Math.min(d, lastDay));
+        return {
+          ...payload,
+          [COL.amount]: i === n - 1 ? total - base * (n - 1) : base,
+          [COL.date]: `${dt.getFullYear()}-${pad(dt.getMonth() + 1)}-${pad(dt.getDate())}`,
+          ...(n > 1
+            ? {
+              [COL.desc ?? 'description']: `${baseName} (${i + 1}/${n})`,
+              installment_group: groupId,
+              installment_number: i + 1,
+              installment_total: n,
+            }
+            : {}),
+        };
+      });
+      const { error } = await supabase.from('transactions').insert(rows);
       if (error) return setMsg('Erro: ' + error.message);
+
     }
     setMsg('Salvo com sucesso ✅');
     reset();
@@ -327,8 +466,10 @@ export default function Lancamentos() {
   }
 
   function edit(t: Tx) {
+    const grouped = !!t.installment_group && Number(t.installment_total) > 0;
     setEditing(t.id);
-    setDesc(COL.desc ? t[COL.desc] ?? '' : '');
+    const rawDesc = COL.desc ? t[COL.desc] ?? '' : '';
+    setDesc(grouped ? stripN(String(rawDesc)) : rawDesc);
     setAmount(String((Number(t[COL.amount]) || 0) / 100));
     setDate(t[COL.date]);
     setCat(String(t[COL.cat] ?? ''));
@@ -339,6 +480,30 @@ export default function Lancamentos() {
     setRecurring(false);
     setRecId(null);
     setOpen(true);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+
+    if (grouped) {
+      const total = Number(t.installment_total);
+      setEditGroup({
+        group: String(t.installment_group),
+        number: Number(t.installment_number) || 1,
+        total,
+        sum: (Number(t[COL.amount]) || 0) * total,
+      });
+      setInstallments(String(total));
+      // soma real do grupo (para mostrar o valor de cada parcela)
+      supabase
+        .from('transactions')
+        .select(COL.amount)
+        .eq('installment_group', t.installment_group)
+        .then(({ data }) => {
+          const sum = (data ?? []).reduce((s: number, r: Row) => s + (Number(r[COL.amount]) || 0), 0);
+          if (sum > 0) setEditGroup((g) => (g ? { ...g, sum } : g));
+        });
+      return;
+    }
+
+    setEditGroup(null);
     const rCat = Array.isArray(t.categories) ? t.categories[0] : t.categories;
     const rdesc = String((COL.desc && t[COL.desc]) || '').trim() || rCat?.name || 'Recorrente';
     supabase
@@ -355,17 +520,20 @@ export default function Lancamentos() {
           setRecurring(!!data[0].active);
         }
       });
-    window.scrollTo({ top: 0, behavior: 'smooth' });
   }
 
-  async function confirmRemove() {
+  async function confirmRemove(all = false) {
     if (!toDelete) return;
     setDeleting(true);
-    const { error } = await supabase.from('transactions').delete().eq('id', toDelete.id);
+    const del = supabase.from('transactions').delete();
+    const { error } =
+      all && toDelete.installment_group
+        ? await del.eq('installment_group', toDelete.installment_group)
+        : await del.eq('id', toDelete.id);
     setDeleting(false);
     setToDelete(null);
     if (error) return setMsg('Erro: ' + error.message);
-    setMsg('Excluído ✅');
+    setMsg(all ? 'Parcelas excluídas ✅' : 'Excluído ✅');
     load();
   }
 
@@ -456,10 +624,20 @@ export default function Lancamentos() {
 
   const isError = msg.startsWith('Erro');
   const isIncome = editType === 'income';
+  const canSplit = editing === null && !isIncome && SPLIT_PAY.includes(pay);
+  const isGroupEdit = editing !== null && !!editGroup;
+  const newCount = Math.min(Math.max(Number(installments) || 1, 1), 24);
+  const countChanged = isGroupEdit && !!editGroup && newCount !== editGroup.total;
+  const groupTotalValue = editGroup ? editGroup.sum / 100 : 0;
+  const totalValue = Number(amount.replace(',', '.')) || 0;
   const formCats = cats.filter((c) =>
     isIncome ? c.kind === 'income' : c.kind !== 'income' && c.bucket !== 'investment'
   );
-  const payOptions = isIncome ? PAY_INCOME : PAY_LABEL;
+  const payOptions: Record<string, string> = isIncome
+    ? PAY_INCOME
+    : isGroupEdit
+      ? Object.fromEntries(Object.entries(PAY_LABEL).filter(([k]) => SPLIT_PAY.includes(k)))
+      : PAY_LABEL;
   const parentOf = (c: Row) => cards.find((x) => String(x.id) === String(c[CARD.parentCol]));
   const isVirtual = (c?: Row) => !!c && (!!c[CARD.virtualCol] || !!c[CARD.parentCol]);
   const cardBankId = (c: Row) => String(c[CARD.bankFk] ?? parentOf(c)?.[CARD.bankFk] ?? '');
@@ -540,7 +718,13 @@ export default function Lancamentos() {
                   {isIncome ? '💵' : '💸'}
                 </span>
                 <h2 className="text-lg font-bold">
-                  {editing !== null ? (isIncome ? 'Editar receita' : 'Editar despesa') : 'Novo lançamento'}
+                  {editing !== null
+                    ? isGroupEdit
+                      ? 'Editar parcelas'
+                      : isIncome
+                        ? 'Editar receita'
+                        : 'Editar despesa'
+                    : 'Novo lançamento'}
                 </h2>
               </div>
 
@@ -560,9 +744,12 @@ export default function Lancamentos() {
 
               <div className="grid grid-cols-2 gap-3 [&>*]:min-w-0">
                 <div>
-                  <span className={label}>Valor (R$)</span>
-                  <input placeholder="0,00" inputMode="decimal" value={amount}
-                    onChange={(e) => setAmount(e.target.value)} className={input} />
+                  <span className={label}>{isGroupEdit ? 'Valor da parcela (R$)' : 'Valor (R$)'}</span>
+                  <input placeholder="0,00" inputMode="decimal"
+                    value={countChanged ? (groupTotalValue / newCount).toFixed(2).replace('.', ',') : amount}
+                    readOnly={countChanged}
+                    onChange={(e) => setAmount(e.target.value)}
+                    className={input + (countChanged ? ' opacity-60' : '')} />
                 </div>
                 <div>
                   <span className={label}>Data</span>
@@ -612,7 +799,7 @@ export default function Lancamentos() {
 
               <div>
                 <span className={label}>Pagamento</span>
-                <div className={`grid ${isIncome ? 'grid-cols-3' : 'grid-cols-4'} gap-2 rounded-xl bg-white/5 p-1`}>
+                <div className={`grid ${isIncome || isGroupEdit ? 'grid-cols-3' : 'grid-cols-4'} gap-2 rounded-xl bg-white/5 p-1`}>
                   {Object.entries(payOptions).map(([k, v]) => (
                     <button
                       key={k}
@@ -620,6 +807,7 @@ export default function Lancamentos() {
                       onClick={() => {
                         setPay(k);
                         if (k !== 'credito') setCard('');
+                        if (!SPLIT_PAY.includes(k) && !isGroupEdit) setInstallments('1');
                       }}
                       className={`rounded-lg py-2 text-xs font-medium transition sm:text-sm ${pay === k ? 'bg-emerald-500 text-slate-950' : 'text-slate-300 hover:bg-white/5'
                         }`}
@@ -659,7 +847,53 @@ export default function Lancamentos() {
                 </div>
               )}
 
-              {editing !== null && (
+              {canSplit && (
+                <div>
+                  <span className={label}>Parcelas</span>
+                  <select value={installments} onChange={(e) => setInstallments(e.target.value)} className={select}>
+                    {Array.from({ length: 24 }, (_, i) => i + 1).map((n) => (
+                      <option key={n} value={String(n)} className="text-black">
+                        {n === 1
+                          ? 'À vista (1x)'
+                          : totalValue > 0
+                            ? `${n}x de ${brl(totalValue / n)}`
+                            : `${n}x`}
+                      </option>
+                    ))}
+                  </select>
+                  {Number(installments) > 1 && (
+                    <p className="mt-1 text-xs text-slate-400">
+                      Serão criados {installments} lançamentos, um por mês, a partir da data escolhida.
+                    </p>
+                  )}
+                </div>
+              )}
+
+              {isGroupEdit && editGroup && (
+                <div>
+                  <span className={label}>Quantidade de parcelas</span>
+                  <select value={installments} onChange={(e) => setInstallments(e.target.value)} className={select}>
+                    {Array.from({ length: 24 }, (_, i) => i + 1).map((n) => (
+                      <option key={n} value={String(n)} className="text-black">
+                        {n === 1 ? 'À vista (1x)' : `${n}x de ${brl(groupTotalValue / n)}`}
+                      </option>
+                    ))}
+                  </select>
+                  <p className="mt-1 text-xs text-slate-400">
+                    Esta é a parcela {editGroup.number} de {editGroup.total}. Total: {brl(groupTotalValue)}.
+                  </p>
+                  {countChanged && (
+                    <p className={`mt-1 text-xs ${newCount < editGroup.total ? 'text-amber-300' : 'text-sky-300'}`}>
+                      {newCount < editGroup.total
+                        ? `As últimas ${editGroup.total - newCount} parcela${editGroup.total - newCount === 1 ? '' : 's'} serão excluídas. `
+                        : `Serão criadas ${newCount - editGroup.total} parcela${newCount - editGroup.total === 1 ? '' : 's'} nos meses seguintes. `}
+                      O total será dividido em {newCount}x de {brl(groupTotalValue / newCount)}.
+                    </p>
+                  )}
+                </div>
+              )}
+
+              {editing !== null && !isGroupEdit && (
                 <div className="flex items-center justify-between gap-3 rounded-xl bg-white/5 p-3">
                   <div>
                     <span className="text-sm font-medium">{isIncome ? 'Receita recorrente' : 'Despesa recorrente'}</span>
@@ -735,12 +969,24 @@ export default function Lancamentos() {
               <div className="flex gap-2 pt-1">
                 <button
                   type="button"
-                  onClick={confirmRemove}
+                  onClick={() => confirmRemove()}
                   disabled={deleting}
                   className="flex-1 rounded-xl bg-red-500 py-3 text-sm font-semibold text-white transition hover:bg-red-400 disabled:opacity-60"
                 >
                   {deleting ? 'Excluindo...' : 'Excluir'}
                 </button>
+
+                {toDelete.installment_group && (
+                  <button
+                    type="button"
+                    onClick={() => confirmRemove(true)}
+                    disabled={deleting}
+                    className="flex-1 rounded-xl border border-red-400/40 py-3 text-sm font-semibold text-red-300 transition hover:bg-red-500/10 disabled:opacity-60"
+                  >
+                    Todas ({toDelete.installment_total}x)
+                  </button>
+                )}
+
                 <button
                   type="button"
                   onClick={() => setToDelete(null)}

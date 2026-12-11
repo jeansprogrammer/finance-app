@@ -51,6 +51,8 @@ const TARGET: Record<Kind, string> = {
 };
 const PAY: Record<string, string> = { credito: 'Crédito', debito: 'Débito', pix: 'Pix', dinheiro: 'Dinheiro' };
 const PAY_INCOME: Record<string, string> = { conta_salario: 'Conta salário', pix: 'Pix', dinheiro: 'Dinheiro' };
+// Formas de pagamento que permitem parcelar
+const SPLIT_PAY = ['credito', 'pix', 'dinheiro'];
 const pad2 = (n: number) => String(n).padStart(2, '0');
 const addMonths = (iso: string, n: number) => {
   const [y, m, d] = iso.split('-').map(Number);
@@ -201,7 +203,7 @@ function LaunchModal({ kind, draft, onClose }: { kind: Kind; draft: Draft | null
   const [banks, setBanks] = useState<{ id: string; name: string }[]>([]);
   const [cards, setCards] = useState<{ id: string; bank_id: string; name_on_card: string; last4: string }[]>([]);
 
-  const parcelado = kind === 'expense' && pay === 'credito' && total > 1;
+  const parcelado = kind === 'expense' && SPLIT_PAY.includes(pay) && total > 1;
   const recorrente = kind !== 'investment' && recurring && !parcelado;
 
   const meta = ACTIONS.find((a) => a.kind === kind)!;
@@ -293,10 +295,14 @@ function LaunchModal({ kind, draft, onClose }: { kind: Kind; draft: Draft | null
         },
       ];
     } else if (parcelado) {
+      const group = crypto.randomUUID();
       rows = Array.from({ length: total - current + 1 }, (_, k) => ({
         ...base,
         date: addMonths(date, k),
         description: `${desc.trim()} (${current + k}/${total})`,
+        installment_group: group,
+        installment_number: current + k,
+        installment_total: total,
       }));
     } else {
       rows = [{ ...base, date }];
@@ -522,7 +528,13 @@ function LaunchModal({ kind, draft, onClose }: { kind: Kind; draft: Draft | null
                   <button
                     key={k}
                     type="button"
-                    onClick={() => setPay(k)}
+                    onClick={() => {
+                      setPay(k);
+                      if (!SPLIT_PAY.includes(k)) {
+                        setTotal(1);
+                        setCurrent(1);
+                      }
+                    }}
                     className={`rounded-lg py-2 text-xs font-medium transition sm:text-sm ${
                       pay === k ? 'bg-emerald-500 text-slate-950' : 'text-slate-300 hover:bg-white/5'
                     }`}
@@ -534,7 +546,7 @@ function LaunchModal({ kind, draft, onClose }: { kind: Kind; draft: Draft | null
             </div>
             {bankField}
             {cardField}
-            {kind === 'expense' && pay === 'credito' && (
+            {kind === 'expense' && SPLIT_PAY.includes(pay) && (
               <div className="grid grid-cols-2 gap-3">
                 <div>
                   <span className={LABEL}>Parcelas</span>
