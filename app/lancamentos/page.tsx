@@ -37,8 +37,9 @@ const PAY_LABEL: Record<string, string> = {
   debito: 'Débito',
   pix: 'Pix',
   dinheiro: 'Dinheiro',
+  boleto: 'Boleto',
 };
-const SPLIT_PAY = ['credito', 'pix', 'dinheiro'];
+const SPLIT_PAY = ['credito', 'pix', 'dinheiro', 'boleto'];
 
 const brl = (n: number) =>
   n.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
@@ -799,7 +800,7 @@ export default function Lancamentos() {
 
               <div>
                 <span className={label}>Pagamento</span>
-                <div className={`grid ${isIncome || isGroupEdit ? 'grid-cols-3' : 'grid-cols-4'} gap-2 rounded-xl bg-white/5 p-1`}>
+                <div className={`grid ${isIncome || isGroupEdit ? 'grid-cols-3' : 'grid-cols-5'} gap-1 rounded-xl bg-white/5 p-1`}>
                   {Object.entries(payOptions).map(([k, v]) => (
                     <button
                       key={k}

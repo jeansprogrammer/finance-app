@@ -49,10 +49,10 @@ const TARGET: Record<Kind, string> = {
   income: '/lancamentos',
   investment: '/investimentos',
 };
-const PAY: Record<string, string> = { credito: 'Crédito', debito: 'Débito', pix: 'Pix', dinheiro: 'Dinheiro' };
+const PAY: Record<string, string> = { credito: 'Crédito', debito: 'Débito', pix: 'Pix', dinheiro: 'Dinheiro', boleto: 'Boleto' };
 const PAY_INCOME: Record<string, string> = { conta_salario: 'Conta salário', pix: 'Pix', dinheiro: 'Dinheiro' };
 // Formas de pagamento que permitem parcelar
-const SPLIT_PAY = ['credito', 'pix', 'dinheiro'];
+const SPLIT_PAY = ['credito', 'pix', 'dinheiro', 'boleto'];
 const pad2 = (n: number) => String(n).padStart(2, '0');
 const addMonths = (iso: string, n: number) => {
   const [y, m, d] = iso.split('-').map(Number);
@@ -86,7 +86,7 @@ export default function BottomNav() {
         setDraft(d);
         setModal(d.kind);
       }
-    } catch {}
+    } catch { }
   }, [pathname]);
   useEffect(() => {
     if (!menu) return;
@@ -104,9 +104,8 @@ export default function BottomNav() {
         key={i.href}
         href={i.href}
         aria-current={active ? 'page' : undefined}
-        className={`flex flex-col items-center gap-0.5 py-2.5 text-[11px] font-medium transition ${
-          active ? 'text-emerald-400' : 'text-slate-400 hover:text-slate-200'
-        }`}
+        className={`flex flex-col items-center gap-0.5 py-2.5 text-[11px] font-medium transition ${active ? 'text-emerald-400' : 'text-slate-400 hover:text-slate-200'
+          }`}
       >
         <span className={`text-xl leading-none ${active ? '' : 'opacity-70'}`}>{i.icon}</span>
         {i.label}
@@ -479,9 +478,8 @@ function LaunchModal({ kind, draft, onClose }: { kind: Kind; draft: Draft | null
                     key={k}
                     type="button"
                     onClick={() => setLiquidity(k)}
-                    className={`rounded-lg py-2 text-xs font-medium transition sm:text-sm ${
-                      liquidity === k ? 'bg-emerald-500 text-slate-950' : 'text-slate-300 hover:bg-white/5'
-                    }`}
+                    className={`rounded-lg py-2 text-xs font-medium transition sm:text-sm ${liquidity === k ? 'bg-emerald-500 text-slate-950' : 'text-slate-300 hover:bg-white/5'
+                      }`}
                   >
                     {v}
                   </button>
@@ -523,7 +521,7 @@ function LaunchModal({ kind, draft, onClose }: { kind: Kind; draft: Draft | null
 
             <div>
               <span className={LABEL}>Pagamento</span>
-              <div className={`grid ${kind === 'income' ? 'grid-cols-3' : 'grid-cols-4'} gap-2 rounded-xl bg-white/5 p-1`}>
+              <div className={`grid ${kind === 'income' ? 'grid-cols-3' : 'grid-cols-5'} gap-1 rounded-xl bg-white/5 p-1`}>
                 {Object.entries(kind === 'income' ? PAY_INCOME : PAY).map(([k, v]) => (
                   <button
                     key={k}
@@ -535,15 +533,15 @@ function LaunchModal({ kind, draft, onClose }: { kind: Kind; draft: Draft | null
                         setCurrent(1);
                       }
                     }}
-                    className={`rounded-lg py-2 text-xs font-medium transition sm:text-sm ${
-                      pay === k ? 'bg-emerald-500 text-slate-950' : 'text-slate-300 hover:bg-white/5'
-                    }`}
+                    className={`rounded-lg px-1 py-2 text-xs font-medium transition ${pay === k ? 'bg-emerald-500 text-slate-950' : 'text-slate-300 hover:bg-white/5'
+                      }`}
                   >
                     {v}
                   </button>
                 ))}
               </div>
             </div>
+
             {bankField}
             {cardField}
             {kind === 'expense' && SPLIT_PAY.includes(pay) && (

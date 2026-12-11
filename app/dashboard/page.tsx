@@ -1,5 +1,5 @@
 'use client';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { supabase } from '@/lib/supabase';
 import Image from 'next/image';
@@ -115,6 +115,253 @@ function CategoryChart({ data }: { data: CatSlice[] }) {
           ))}
         </ul>
       </div>
+    </section>
+  );
+}
+
+type BankRow = { id: string; name: string };
+type CardRow = {
+  id: string;
+  bank_id: string;
+  name_on_card: string;
+  last4: string;
+  expiry: string;
+  limit_cents: number;
+  parent_card_id: string | null;
+};
+
+const CARD_THEMES = [
+  'from-emerald-500 via-emerald-600 to-teal-900',
+  'from-violet-500 via-purple-600 to-indigo-900',
+  'from-blue-500 via-blue-600 to-indigo-900',
+  'from-amber-500 via-orange-600 to-rose-900',
+  'from-pink-500 via-rose-600 to-fuchsia-900',
+  'from-cyan-500 via-sky-600 to-blue-900',
+];
+const GAP = 12;
+
+function CardsCarousel() {
+  const [banks, setBanks] = useState<BankRow[]>([]);
+  const [cards, setCards] = useState<CardRow[]>([]);
+  const [used, setUsed] = useState<Record<string, number>>({});
+  const [loading, setLoading] = useState(true);
+  const [idx, setIdx] = useState(0);
+  const ref = useRef<HTMLDivElement>(null);
+  const drag = useRef({ down: false, moved: false, x: 0, left: 0 });
+
+  useEffect(() => {
+    (async () => {
+      const n = new Date();
+      const start = `${n.getFullYear()}-${String(n.getMonth() + 1).padStart(2, '0')}-01`;
+      const [b, c, t] = await Promise.all([
+        supabase.from('banks').select('id, name').order('name'),
+        supabase
+          .from('cards')
+          .select('id, bank_id, name_on_card, last4, expiry, limit_cents, parent_card_id')
+          .order('created_at'),
+        supabase
+          .from('transactions')
+          .select('card_id, amount_cents')
+          .eq('type', 'expense')
+          .eq('payment_method', 'credito')
+          .not('card_id', 'is', null)
+          .gte('date', start),
+      ]);
+      const sum: Record<string, number> = {};
+      (t.data ?? []).forEach((r: any) => {
+        sum[r.card_id] = (sum[r.card_id] ?? 0) + (Number(r.amount_cents) || 0);
+      });
+      setBanks((b.data as BankRow[]) ?? []);
+      setCards((c.data as CardRow[]) ?? []);
+      setUsed(sum);
+      setLoading(false);
+    })();
+  }, []);
+
+  const bankName = (id: string) => banks.find((b) => b.id === id)?.name ?? 'Banco';
+  const bankIndex = (id: string) => Math.max(0, banks.findIndex((b) => b.id === id));
+  const list = [...cards].sort(
+    (a, b) =>
+      bankName(a.bank_id).localeCompare(bankName(b.bank_id)) ||
+      Number(!!a.parent_card_id) - Number(!!b.parent_card_id)
+  );
+
+  const step = () => {
+    const first = ref.current?.children[0] as HTMLElement | undefined;
+    return first ? first.offsetWidth + GAP : 1;
+  };
+
+  function goTo(i: number) {
+    const el = ref.current;
+    if (!el || list.length === 0) return;
+    const k = Math.min(Math.max(i, 0), list.length - 1);
+    el.scrollTo({ left: k * step(), behavior: 'smooth' });
+    setIdx(k);
+  }
+
+  function onScroll() {
+    const el = ref.current;
+    if (!el || drag.current.down) return;
+    setIdx(Math.min(Math.max(Math.round(el.scrollLeft / step()), 0), list.length - 1));
+  }
+
+  // Arrastar com o mouse (no toque, o scroll nativo já funciona)
+  function onMouseDown(e: React.MouseEvent) {
+    const el = ref.current;
+    if (!el) return;
+    drag.current = { down: true, moved: false, x: e.clientX, left: el.scrollLeft };
+    el.style.scrollSnapType = 'none';
+  }
+  function onMouseMove(e: React.MouseEvent) {
+    const el = ref.current;
+    if (!el || !drag.current.down) return;
+    const dx = e.clientX - drag.current.x;
+    if (Math.abs(dx) > 5) drag.current.moved = true;
+    el.scrollLeft = drag.current.left - dx;
+  }
+  function endDrag() {
+    const el = ref.current;
+    if (!el || !drag.current.down) return;
+    drag.current.down = false;
+    el.style.scrollSnapType = '';
+    if (drag.current.moved) goTo(Math.round(el.scrollLeft / step()));
+    setTimeout(() => {
+      drag.current.moved = false;
+    }, 0);
+  }
+
+  function onCardClick() {
+    if (drag.current.moved || list.length < 2) return;
+    goTo(idx + 1 >= list.length ? 0 : idx + 1);
+  }
+
+  const brlC = (c: number) => (c / 100).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+
+  return (
+    <section className="space-y-4 rounded-2xl border border-white/10 bg-slate-900 p-5">
+      <div className="flex items-center justify-between">
+        <h2 className="font-semibold">Meus cartões</h2>
+        {list.length > 0 && (
+          <span className="text-xs text-slate-400">
+            {idx + 1} de {list.length}
+          </span>
+        )}
+      </div>
+
+      {loading ? (
+        <div className="h-48 animate-pulse rounded-2xl bg-white/5" />
+      ) : list.length === 0 ? (
+        <div className="rounded-2xl border border-dashed border-white/15 p-8 text-center">
+          <p className="text-3xl">💳</p>
+          <p className="mt-2 text-sm font-medium">Nenhum cartão cadastrado</p>
+          <p className="text-xs text-slate-400">Cadastre seus bancos e cartões para vê-los aqui.</p>
+        </div>
+      ) : (
+        <>
+          <div
+            ref={ref}
+            onScroll={onScroll}
+            onMouseDown={onMouseDown}
+            onMouseMove={onMouseMove}
+            onMouseUp={endDrag}
+            onMouseLeave={endDrag}
+            className="relative flex cursor-grab select-none snap-x snap-mandatory gap-3 overflow-x-auto after:w-[40%] after:shrink-0 after:content-[''] active:cursor-grabbing [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+          >
+            {list.map((c) => {
+              const virtual = !!c.parent_card_id;
+              const parent = virtual ? cards.find((p) => p.id === c.parent_card_id) : null;
+              const u = virtual
+                ? used[c.id] ?? 0
+                : (used[c.id] ?? 0) +
+                  cards.filter((v) => v.parent_card_id === c.id).reduce((s, v) => s + (used[v.id] ?? 0), 0);
+              const pct = !virtual && c.limit_cents > 0 ? Math.min(100, (u / c.limit_cents) * 100) : 0;
+              return (
+                <div
+                  key={c.id}
+                  role="button"
+                  tabIndex={0}
+                  aria-label={`Cartão ${bankName(c.bank_id)} final ${c.last4}. Toque para ver o próximo`}
+                  onClick={onCardClick}
+                  onKeyDown={(e) => {
+                    if (e.key === 'ArrowRight' || e.key === 'Enter') onCardClick();
+                    if (e.key === 'ArrowLeft') goTo(idx - 1);
+                  }}
+                  style={{ color: '#fff' }}
+                  className={`relative flex aspect-[1.586/1] w-[57%] min-w-[220px] shrink-0 snap-start flex-col justify-between overflow-hidden rounded-xl bg-gradient-to-br p-3 shadow-lg shadow-black/30 ${
+                    CARD_THEMES[bankIndex(c.bank_id) % CARD_THEMES.length]
+                  }`}
+                >
+                  <div className="pointer-events-none absolute -right-6 -top-6 h-24 w-24 rounded-full bg-black/10" />
+                  <div className="pointer-events-none absolute -bottom-10 -left-6 h-28 w-28 rounded-full bg-black/10" />
+
+                  <div className="relative flex items-start justify-between gap-2">
+                    <span className="truncate text-sm font-bold tracking-tight">{bankName(c.bank_id)}</span>
+                    <span className="shrink-0 rounded-full bg-black/25 px-2 py-0.5 text-[9px] font-semibold">
+                      {virtual ? '📱 Virtual' : 'Crédito'}
+                    </span>
+                  </div>
+
+                  <div className="relative space-y-2">
+                    <div className="h-5 w-7 rounded bg-amber-300/90 shadow-inner" />
+                    <p className="font-mono text-xs tracking-[0.12em] sm:text-sm">•••• •••• •••• {c.last4}</p>
+                  </div>
+
+                  <div className="relative space-y-2">
+                    <div className="flex items-end justify-between gap-3">
+                      <div className="min-w-0">
+                        <p className="text-[7px] uppercase tracking-wider opacity-70">Nome</p>
+                        <p className="truncate text-[10px] font-semibold uppercase">{c.name_on_card}</p>
+                      </div>
+                      <div className="shrink-0 text-right">
+                        <p className="text-[7px] uppercase tracking-wider opacity-70">Validade</p>
+                        <p className="text-[10px] font-semibold">{c.expiry}</p>
+                      </div>
+                    </div>
+                    {virtual ? (
+                      <p className="text-[9px] leading-tight opacity-80">
+                        Usa o limite do cartão •••• {parent?.last4 ?? '—'} · Usado {brlC(u)}
+                      </p>
+                    ) : (
+                      <div>
+                        <div className="h-1 overflow-hidden rounded-full bg-black/25">
+                          <div className="h-full rounded-full" style={{ width: `${pct}%`, background: '#fff' }} />
+                        </div>
+                        <div className="mt-0.5 flex justify-between text-[9px] opacity-85">
+                          <span>Usado {brlC(u)}</span>
+                          <span>Disp. {brlC(Math.max(0, c.limit_cents - u))}</span>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+
+          {list.length > 1 && (
+            <div className="flex justify-center gap-1.5">
+              {list.map((c, i) => (
+                <button
+                  key={c.id}
+                  type="button"
+                  aria-label={`Ir para o cartão ${i + 1}`}
+                  onClick={() => goTo(i)}
+                  className={`h-1.5 rounded-full transition-all ${
+                    i === idx ? 'w-5 bg-emerald-400' : 'w-1.5 bg-white/20'
+                  }`}
+                />
+              ))}
+            </div>
+          )}
+        </>
+      )}
+
+      <Link
+        href="/perfil/bancos"
+        className="block w-full rounded-xl border border-white/10 bg-white/5 py-3 text-center text-sm font-semibold transition hover:bg-white/10"
+      >
+        🏦 Ir para bancos e cartões
+      </Link>
     </section>
   );
 }
@@ -305,6 +552,8 @@ export default function Dashboard() {
                 ))}
               </div>
             </section>
+
+            <CardsCarousel />
 
             <CategoryChart data={byCat} />
 

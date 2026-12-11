@@ -508,6 +508,7 @@ export default function Perfil() {
                 {/* Configurações e conta */}
                 <section className="divide-y divide-white/10 overflow-hidden rounded-2xl border border-white/10 bg-slate-900">
                   <Row icon="🏦" text="Bancos e cartões (físico e virtual)" onClick={() => router.push('/perfil/bancos')} />
+                  <Row icon="🏷️" text="Categorias" onClick={() => router.push('/perfil/categorias')} />
                   <Row icon="🔔" text="Notificações" onClick={() => go('notif')} />
                   <Row icon="🔒" text="Privacidade" onClick={() => go('privacy')} />
                   <Row icon="📄" text="Política de privacidade" onClick={() => go('policy')} />
