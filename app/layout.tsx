@@ -12,7 +12,6 @@ const geistMono = Geist_Mono({ variable: '--font-geist-mono', subsets: ['latin']
 export const metadata: Metadata = {
   title: 'Finanças',
   description: 'Controle financeiro pessoal',
-  icons: { icon: '/icons/app-icon-512.jpeg', apple: '/icons/app-icon-512.jpeg' },
 };
 
 export const viewport: Viewport = {
