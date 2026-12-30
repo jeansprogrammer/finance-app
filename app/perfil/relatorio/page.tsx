@@ -2,6 +2,8 @@
 
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
+import { jsPDF } from 'jspdf';
+import autoTable from 'jspdf-autotable';
 // ajuste se o seu cliente Supabase estiver em outro caminho
 import { supabase } from '@/lib/supabase';
 import { brl, usePrivacy } from '@/lib/privacy';
@@ -33,7 +35,7 @@ function Table({ head, rows }: { head: string[]; rows: (string | number)[][] }) 
 export default function Relatorio() {
   const { hidden, toggle } = usePrivacy();
   const [month, setMonth] = useState(() => new Date(new Date().getFullYear(), new Date().getMonth(), 1));
-  const [full, setFull] = useState(false);
+
   const [sel, setSel] = useState<Key[]>(Object.keys(SECTIONS) as Key[]);
   const [data, setData] = useState<{ tx: any[]; rec: any[]; inv: any[] }>({ tx: [], rec: [], inv: [] });
   const [loading, setLoading] = useState(true);
@@ -70,18 +72,45 @@ export default function Relatorio() {
   });
   const all = sel.length === Object.keys(SECTIONS).length;
 
+  // monta o PDF a partir da prévia (#report)
+  async function savePdf() {
+    try {
+      setErr('');
+      const doc = new jsPDF({ unit: 'mm', format: 'a4' });
+      let y = 15;
+      document.querySelectorAll<HTMLElement>('#report h2, #report h3, #report p, #report table').forEach((el) => {
+        if (el instanceof HTMLTableElement) {
+          autoTable(doc, { html: el, startY: y, styles: { fontSize: 8 }, headStyles: { fillColor: [15, 23, 42] } });
+          y = (doc as any).lastAutoTable.finalY + 8;
+          return;
+        }
+        const size = el.tagName === 'H2' ? 16 : el.tagName === 'H3' ? 13 : 10;
+        doc.setFontSize(size);
+        doc.setFont('helvetica', el.tagName === 'P' ? 'normal' : 'bold');
+        const lines: string[] = doc.splitTextToSize(el.innerText, 182);
+        const height = lines.length * size * 0.45 + 3;
+        if (y + height > 282) { doc.addPage(); y = 15; }
+        doc.text(lines, 14, y);
+        y += height;
+      });
+
+      const name = `relatorio-${start.slice(0, 7)}.pdf`;
+      const file = new File([doc.output('blob')], name, { type: 'application/pdf' });
+      if (window.matchMedia('(pointer: coarse)').matches && navigator.canShare?.({ files: [file] })) {
+        await navigator.share({ files: [file] });
+      } else {
+        doc.save(name);
+      }
+    } catch (e: any) {
+      if (e?.name !== 'AbortError') alert('Erro ao gerar o PDF: ' + e?.message);
+    }
+  }
+
   return (
     <main className="min-h-screen bg-slate-950 px-4 pb-28 pt-4 text-slate-100">
-      <style>{`@media print {
-        body * { visibility: hidden; }
-        #report, #report * { visibility: visible; }
-        #report { position: absolute; left: 0; top: 0; width: 100%; }
-        main { padding: 0 !important; background: #fff !important; }
-        tr { break-inside: avoid; }
-      }`}</style>
 
       <div className="mx-auto max-w-2xl space-y-4">
-        <div className="space-y-4 print:hidden">
+        <div className="space-y-4">
           <header>
             <Link href="/perfil" className="text-xs text-slate-400">← Perfil</Link>
             <h1 className="text-2xl font-bold">Relatório</h1>
@@ -93,14 +122,6 @@ export default function Relatorio() {
             <button onClick={() => shift(1)} aria-label="Próximo mês" className="px-4 py-2">▶</button>
           </div>
 
-          <div className="grid grid-cols-2 gap-2 rounded-xl bg-white/5 p-1">
-            {[false, true].map((v) => (
-              <button key={String(v)} onClick={() => setFull(v)}
-                className={`rounded-lg py-2 text-sm ${full === v ? 'bg-emerald-500 font-semibold text-slate-950' : ''}`}>
-                {v ? 'Completo' : 'Essencial'}
-              </button>
-            ))}
-          </div>
 
           <div className="space-y-2 rounded-2xl bg-slate-900 p-4 text-sm">
             <label className="flex gap-3 font-semibold">
@@ -120,7 +141,7 @@ export default function Relatorio() {
             </label>
           </div>
 
-          <button onClick={() => window.print()} disabled={loading || !!err || !sel.length}
+          <button onClick={savePdf} disabled={loading || !!err || !sel.length}
             className="w-full rounded-xl bg-emerald-500 py-3 font-semibold text-slate-950 disabled:opacity-50">
             {loading ? 'Carregando...' : 'Salvar em PDF'}
           </button>
@@ -147,11 +168,9 @@ export default function Relatorio() {
               <section className="space-y-2">
                 <h3 className="font-semibold">Lançamentos</h3>
                 <p className="text-sm">{tx.length} lançamentos · {pend.length} pendentes</p>
-                {full && (
-                  <Table head={['Data', 'Descrição', 'Categoria', 'Situação', 'Valor']}
-                    rows={tx.map((t) => [day(t.date), t.description || '-', t.type === 'income' ? 'Receita' : catOf(t),
-                      t.status === 'pending' ? 'Pendente' : 'Pago', money(t.amount_cents)])} />
-                )}
+                <Table head={['Data', 'Descrição', 'Categoria', 'Situação', 'Valor']}
+                  rows={tx.map((t) => [day(t.date), t.description || '-', t.type === 'income' ? 'Receita' : catOf(t),
+                    t.status === 'pending' ? 'Pendente' : 'Pago', money(t.amount_cents)])} />
               </section>
             )}
 
@@ -161,11 +180,9 @@ export default function Relatorio() {
                 <p className="text-sm">
                   {rec.length} ativas · Despesas: {money(total(rec.filter((r) => r.type !== 'income')))} · Receitas: {money(total(rec.filter((r) => r.type === 'income')))}
                 </p>
-                {full && (
-                  <Table head={['Dia', 'Descrição', 'Tipo', 'Valor']}
-                    rows={rec.map((r) => [r.day_of_month, r.description || catOf(r), r.type === 'income' ? 'Receita' : 'Despesa',
-                      r.amount_cents ? money(r.amount_cents) : 'Variável'])} />
-                )}
+                <Table head={['Dia', 'Descrição', 'Tipo', 'Valor']}
+                  rows={rec.map((r) => [r.day_of_month, r.description || catOf(r), r.type === 'income' ? 'Receita' : 'Despesa',
+                    r.amount_cents ? money(r.amount_cents) : 'Variável'])} />
               </section>
             )}
 
@@ -173,10 +190,8 @@ export default function Relatorio() {
               <section className="space-y-2">
                 <h3 className="font-semibold">Investimentos</h3>
                 <p className="text-sm">{inv.length} aplicações · Total: {money(total(inv))} (posição atual)</p>
-                {full && (
-                  <Table head={['Nome', 'Aplicação', 'Resgate', 'Valor']}
-                    rows={inv.map((i) => [i.name, day(i.applied_at), day(i.redeem_at), money(i.amount_cents)])} />
-                )}
+                <Table head={['Nome', 'Aplicação', 'Resgate', 'Valor']}
+                  rows={inv.map((i) => [i.name, day(i.applied_at), day(i.redeem_at), money(i.amount_cents)])} />
               </section>
             )}
           </div>
