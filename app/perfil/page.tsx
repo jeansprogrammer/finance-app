@@ -25,8 +25,8 @@ const TITLES: Record<View, string> = {
 };
 const QUICK_START = [
   ['perfil-metas', 'Defina sua renda e metas', 'Perfil → Minhas metas. Informe a renda mensal e escolha a divisão.'],
-  ['perfil-bancos', 'Cadastre bancos e cartões', 'Perfil → Bancos e cartões, para indicar como cada gasto foi pago.'],
-  ['nav-lancar', 'Registre seus lançamentos', 'Use o botão central “Lançar” sempre que gastar ou receber.'],
+  ['perfil-bancos', 'Cadastre bancos e cartões', 'Perfil → Bancos e cartões, para indicar como cada gasto foi pago e o dia de fechamento da fatura.'],
+  ['nav-lancar', 'Registre seus lançamentos', 'Use o botão central “Lançar” sempre que gastar ou receber. Tudo nasce como pago; marque como não pago se ainda faltar.'],
   ['nav-recorrentes', 'Automatize o que se repete', 'Cadastre contas fixas em Recorrentes e gere os lançamentos do mês.'],
   ['nav-investir', 'Acompanhe investimentos', 'Em Investir, registre valor, data de aplicação e condição de resgate.'],
 ];
@@ -37,10 +37,11 @@ const HELP: { id: string; icon: string; title: string; items: [string, string][]
     icon: '🚀',
     title: 'Primeiros passos',
     items: [
-      ['Como o app está organizado?', 'A barra inferior leva às telas principais: Início (resumo do mês), Lançamentos (histórico), Lançar (botão central para registrar rápido), Recorrentes e Investir. O Perfil reúne conta, metas e configurações.'],
+      ['Como o app está organizado?', 'A barra inferior leva às telas principais: Início (resumo do mês), Lançamentos (histórico), Lançar (botão central para registrar rápido), Recorrentes e Investir. O Perfil fica na sua foto, no canto superior direito, e reúne conta, metas, categorias e configurações.'],
       ['Por onde devo começar?', '1) Defina a renda e a divisão em Minhas metas. 2) Cadastre seus bancos e cartões. 3) Comece a registrar os lançamentos. Em poucos dias o Início já mostra um retrato real do mês.'],
       ['Como revejo o tutorial do app?', 'Perfil → Ajuda → “Rever tutorial do app”. O passo a passo percorre as telas e destaca cada recurso. Você pode voltar, avançar ou fechar quando quiser.'],
       ['Preciso lançar tudo na hora?', 'Não, mas quanto mais perto do gasto você registrar, menos esquece. Você pode informar a data do lançamento, inclusive de dias anteriores.'],
+      ['Como escondo os valores na tela?', 'Toque no ícone de olho no topo de Início, Lançamentos, Recorrentes ou Investimentos. Os valores viram “R$ ••••” e a escolha fica salva para todas essas telas. Toque de novo para mostrar.'],
     ],
   },
   {
@@ -48,12 +49,18 @@ const HELP: { id: string; icon: string; title: string; items: [string, string][]
     icon: 'nav-lancamentos',
     title: 'Lançamentos',
     items: [
-      ['Como lanço um gasto ou uma receita?', 'Toque em “Lançar” (botão central) ou em “+ Novo” na tela Lançamentos. Escolha se é despesa ou receita, informe valor, data, categoria e descrição, e salve.'],
-      ['Como edito um lançamento?', 'Em Lançamentos, toque em “✏️ Editar” no item, ajuste o que precisar e toque em “Atualizar”.'],
-      ['Como excluo um lançamento?', 'Toque em “🗑️ Excluir” no item e confirme no pop-up. A exclusão não pode ser desfeita.'],
+      ['Como lanço um gasto ou uma receita?', 'Toque em “Lançar” (botão central) e escolha despesa, receita ou investimento. Informe descrição, valor, data, categoria, forma de pagamento e banco (e o cartão, se for crédito), e salve. O lançamento nasce como pago ou recebido.'],
+      ['Como edito um lançamento?', 'Em Lançamentos, toque em “Editar” no item, ajuste o que precisar e toque em “Atualizar”. Se for uma parcela, também dá para mudar a quantidade de parcelas.'],
+      ['Como excluo um lançamento?', 'Toque em “Excluir” no item e confirme no pop-up. Em compras parceladas, escolha excluir só aquela parcela ou “Todas”. A exclusão não pode ser desfeita.'],
       ['Como vejo outro mês?', 'Use as setas ◀ ▶ do seletor de mês no topo da tela Lançamentos.'],
-      ['Como encontro um lançamento específico?', 'Use o botão de filtros na tela Lançamentos para filtrar por tipo, categoria e outros critérios. Quando há filtro ativo, o app mostra quantos itens aparecem do total.'],
+      ['Como encontro um lançamento específico?', 'Use a barra de busca para procurar por descrição, categoria, banco, forma de pagamento, valor ou data. O botão de filtros filtra por tipo de gasto, categoria, receita ou despesa e situação (“Pendentes”), e ordena por data ou valor. Com filtro ou busca ativos, o app mostra quantos itens aparecem do total.'],
       ['Posso transformar um lançamento em recorrente?', 'Sim. Ao editar um lançamento, ligue a chave “Tornar recorrente”. Ele passa a ser lançado todo mês, no mesmo dia.'],
+      ['Como marco um lançamento como não pago ou não recebido?', 'Na lista, toque em “Marcar como não pago” (despesa) ou “Marcar como não recebido” (receita). Você também pode desligar a chave “Já foi pago/recebido” ao lançar ou editar. Para quitar depois, toque em “Marcar como pago” ou “Marcar como recebido”.'],
+      ['O que acontece com um lançamento pendente?', 'Ele não entra nas somas de Gastos, Receitas e Saldo, nem no gasto do Início. Continua aparecendo nos meses seguintes, com o aviso “Não paga” ou “Não recebida”, até você marcar como pago ou recebido. No filtro Situação → Pendentes você vê só esses itens.'],
+      ['Como parcelo uma compra?', 'No botão Lançar, escolha crédito, Pix, dinheiro ou boleto, depois o número de Parcelas e a Parcela atual, e informe o valor de cada parcela. O app cria um lançamento por mês, com descrição como “Compra (2/6)”.'],
+      ['Como edito ou excluo parcelas?', 'Toque em “Editar” em uma parcela para mudar a quantidade. O total é redistribuído: ao reduzir, as últimas parcelas são excluídas; ao aumentar, novas são criadas nos meses seguintes. Ao excluir, escolha apagar só aquela parcela ou “Todas”.'],
+      ['Por que uma compra no cartão aparece no mês seguinte?', 'Se o cartão tem dia de fechamento e a compra foi feita depois dele, ela entra na fatura do mês seguinte. O item mostra “Fatura de (mês)”. O dia de fechamento é definido em Perfil → Bancos e cartões.'],
+      ['Como crio uma categoria nova?', 'Ao lançar, escolha “＋ Adicionar categoria” na lista de categorias, ou vá em Perfil → Categorias. Lá você também edita e exclui, movendo os lançamentos para outra categoria quando necessário.'],
     ],
   },
   {
@@ -63,8 +70,11 @@ const HELP: { id: string; icon: string; title: string; items: [string, string][]
     items: [
       ['O que são lançamentos recorrentes?', 'São receitas ou despesas que se repetem todo mês, como aluguel, internet, assinaturas e salário.'],
       ['Como cadastro uma conta fixa?', 'Em Recorrentes, adicione a conta com descrição, valor, tipo (receita ou despesa), forma de pagamento e o dia do mês em que acontece.'],
-      ['Como os lançamentos do mês são criados?', 'Use “Gerar do mês” em Recorrentes. O app cria os lançamentos que ainda não existem naquele mês, sem duplicar os já gerados.'],
-      ['Como altero ou removo uma recorrência?', 'Edite o item para mudar valor ou dia. Para remover, use a opção de excluir e confirme. Lançamentos já gerados continuam no histórico.'],
+      ['Como os lançamentos do mês são criados?', 'Use “Gerar do mês” em Recorrentes. O app cria os lançamentos pendentes do mês, sem duplicar os já gerados. Nas recorrências de valor variável, ele pede o valor real de cada uma antes de gerar; as deixadas em branco continuam pendentes.'],
+      ['Como altero ou removo uma recorrência?', 'Toque em “Editar” para mudar descrição, valor, dia, categoria, pagamento, banco e cartão. Para remover, toque em “Remover” e confirme. O que já foi gerado continua no histórico.'],
+      ['O que é valor variável?', 'É para contas que mudam todo mês, como luz, água ou um salário variável. Ligue “Valor varia todo mês” ao cadastrar: o valor informado vira só uma estimativa e você digita o valor real ao gerar do mês.'],
+      ['Posso pausar uma recorrência?', 'Sim. Use a chave “Recorrente” no item. Desativada, ela deixa de ser gerada e de aparecer nos meses, mas continua cadastrada.'],
+      ['Onde vejo as recorrências no mês?', 'Elas aparecem em Lançamentos com o aviso “Recorrente · gerenciar”, mesmo antes de serem geradas. Se o lançamento do mês já existir, ele aparece no lugar.'],
     ],
   },
   {
@@ -75,7 +85,8 @@ const HELP: { id: string; icon: string; title: string; items: [string, string][]
       ['Como registro um investimento?', 'Em Investir, toque em “Lançar” e informe nome, valor aplicado, data da aplicação e condição de resgate (liquidez).'],
       ['Como acompanho os resgates?', 'Os resgates dos próximos 30 dias aparecem em destaque na tela Investir, para você se planejar.'],
       ['O que é liquidez?', 'É a facilidade de resgatar o dinheiro. Liquidez diária permite resgatar a qualquer momento; no vencimento, só na data final do título.'],
-      ['Como edito ou excluo um investimento?', 'Toque em “✏️ Editar” para ajustar os dados ou em “🗑️ Excluir” para remover, confirmando no pop-up.'],
+      ['Como edito ou excluo um investimento?', 'Toque em “Editar” para ajustar os dados ou em “Excluir” para remover, confirmando no pop-up.'],
+      ['Como o investimento aparece no Início?', 'O valor aplicado no mês entra no grupo Investimento do Início e conta para a meta de investimento.'],
     ],
   },
   {
@@ -85,8 +96,8 @@ const HELP: { id: string; icon: string; title: string; items: [string, string][]
     items: [
       ['O que são Essencial, Investimento e Livre?', 'É a divisão da sua renda: Essencial cobre contas e necessidades; Investimento é o que você separa para o futuro; Livre é para lazer e gastos pessoais.'],
       ['Como defino minhas metas?', 'Perfil → Minhas metas. Informe a renda mensal, escolha um modelo pronto (ex.: 50 / 20 / 30) ou ajuste as porcentagens e toque em “Salvar metas”.'],
-      ['O que o Início mostra?', 'Um resumo do mês: receitas, despesas, saldo e o andamento das suas metas. Os dados vêm dos lançamentos.'],
-      ['Os números do Início parecem errados. O que fazer?', 'Confira o mês selecionado e se os lançamentos têm o tipo correto (receita ou despesa). Depois, veja se a renda mensal em Minhas metas está atualizada.'],
+      ['O que o Início mostra?', 'Um resumo do mês: renda (definida em Minhas metas), gasto, saldo, seus cartões com o limite usado, o gráfico por categoria e o andamento de Essencial, Investimento e Livre. Só despesas pagas entram no gasto; as pendentes ficam de fora.'],
+      ['Os números do Início parecem errados. O que fazer?', 'Confira o mês selecionado e se os lançamentos têm o tipo correto (receita ou despesa). Lembre que lançamentos “não pagos” não entram no gasto. Depois, veja se a renda mensal em Minhas metas está atualizada.'],
     ],
   },
   {
@@ -96,7 +107,9 @@ const HELP: { id: string; icon: string; title: string; items: [string, string][]
     items: [
       ['Para que serve cadastrar bancos e cartões?', 'Para indicar como cada gasto foi pago e acompanhar seus meios de pagamento em um só lugar.'],
       ['Como cadastro um cartão?', 'Perfil → Bancos e cartões. Adicione o banco e, depois, o cartão físico ou virtual.'],
-      ['Posso ter cartão físico e virtual?', 'Sim. O app permite cadastrar os dois tipos no mesmo banco.'],
+      ['Posso ter cartão físico e virtual?', 'Sim. O app permite cadastrar os dois tipos no mesmo banco. O cartão virtual usa o limite do cartão físico principal.'],
+      ['O que é o dia de fechamento?', 'É o dia em que a fatura do cartão fecha. Compras no crédito feitas depois dele entram na fatura do mês seguinte. Informe no cartão físico; o virtual segue o mesmo dia.'],
+      ['Onde vejo o limite usado?', 'No Início, em “Meus cartões”, e em Perfil → Bancos e cartões. O valor usado soma as compras no crédito do mês, inclusive as ainda não pagas.'],
     ],
   },
   {
@@ -127,7 +140,9 @@ const HELP: { id: string; icon: string; title: string; items: [string, string][]
     icon: '🛠️',
     title: 'Problemas comuns',
     items: [
-      ['Salvei algo e não apareceu.', 'Verifique o mês selecionado na tela e os filtros ativos. O lançamento pode estar em outro mês ou ser ocultado por um filtro.'],
+      ['Salvei algo e não apareceu.', 'Verifique o mês selecionado na tela e os filtros ativos. O lançamento pode estar em outro mês, ser ocultado por um filtro ou, se foi no cartão depois do fechamento, estar na fatura do mês seguinte.'],
+      ['Um lançamento não entrou no total do mês.', 'Provavelmente ele está marcado como não pago ou não recebido. Lançamentos pendentes ficam fora das somas. Marque como pago ou recebido para incluí-lo.'],
+      ['Aparece um lançamento de mês anterior no meu mês.', 'É um lançamento pendente: ele continua aparecendo nos meses seguintes até ser pago ou recebido. Marque como pago ou recebido para ele sair da lista de pendentes.'],
       ['Apareceu uma mensagem de erro ao salvar.', 'Confira se preencheu os campos obrigatórios (como valor, data e tipo) e se a conexão com a internet está ativa. Tente de novo em seguida.'],
       ['A tela está desatualizada.', 'Feche e abra o app ou recarregue a página. Se for o app instalado, feche-o por completo e abra novamente.'],
     ],
@@ -516,6 +531,7 @@ export default function Perfil() {
                 <section className="divide-y divide-white/10 overflow-hidden rounded-2xl border border-white/10 bg-slate-900">
                   <Row icon="perfil-bancos" text="Bancos e cartões (físico e virtual)" onClick={() => router.push('/perfil/bancos')} />
                   <Row icon="perfil-categorias" text="Categorias" onClick={() => router.push('/perfil/categorias')} />
+                  <Row icon="perfil-politica" text="Gerar relatório" onClick={() => router.push('/perfil/relatorio')} />
                   <Row icon="perfil-notificacoes" text="Notificações" onClick={() => go('notif')} />
                   <Row icon="perfil-privacidade" text="Privacidade" onClick={() => go('privacy')} />
                   <Row icon="perfil-politica" text="Política de privacidade" onClick={() => go('policy')} />
