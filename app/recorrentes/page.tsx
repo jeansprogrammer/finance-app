@@ -114,6 +114,7 @@ export default function Recorrentes() {
   const [bucketFilter, setBucketFilter] = useState<'all' | 'essential' | 'free'>('all');
   const [catFilter, setCatFilter] = useState('all');
   const [typeFilter, setTypeFilter] = useState<'all' | 'expense' | 'income'>('all');
+  const [payFilter, setPayFilter] = useState('all');
   const [sortBy, setSortBy] = useState<'date' | 'amount'>('date');
   const [sortDir, setSortDir] = useState<'desc' | 'asc'>('asc');
   const [filterOpen, setFilterOpen] = useState(false);
@@ -311,6 +312,7 @@ export default function Recorrentes() {
       const c = Array.isArray(r.categories) ? r.categories[0] : r.categories;
       if (typeFilter === 'income' && !isInc(r)) return false;
       if (typeFilter === 'expense' && isInc(r)) return false;
+      if (payFilter !== 'all' && r.payment_method !== payFilter) return false;
       if (bucketFilter !== 'all' && c?.bucket !== bucketFilter) return false;
       if (catFilter !== 'all' && String(r.category_id) !== catFilter) return false;
       return true;
@@ -325,13 +327,15 @@ export default function Recorrentes() {
     (bucketFilter !== 'all' ? 1 : 0) +
     (catFilter !== 'all' ? 1 : 0) +
     (typeFilter !== 'all' ? 1 : 0) +
+    (payFilter !== 'all' ? 1 : 0) +
     (sortBy !== 'date' || sortDir !== 'asc' ? 1 : 0);
-  const filtering = bucketFilter !== 'all' || catFilter !== 'all' || typeFilter !== 'all';
+  const filtering = payFilter !== 'all' || bucketFilter !== 'all' || catFilter !== 'all' || typeFilter !== 'all';
 
   function clearFilters() {
     setBucketFilter('all');
     setCatFilter('all');
     setTypeFilter('all');
+    setPayFilter('all');
     setSortBy('date');
     setSortDir('asc');
   }
@@ -339,7 +343,7 @@ export default function Recorrentes() {
   // Volta para os primeiros itens ao mudar filtros ou ordenação
   useEffect(() => {
     setVisible(PAGE_SIZE);
-  }, [bucketFilter, catFilter, typeFilter, sortBy, sortDir]);
+  }, [bucketFilter, catFilter, typeFilter, payFilter, sortBy, sortDir]);
 
   // Carrega mais ao chegar no fim da lista
   useEffect(() => {
@@ -926,6 +930,21 @@ export default function Recorrentes() {
                   <option value="all" className="text-black">Todas as categorias</option>
                   {filterCatOptions.map((c) => (
                     <option key={c.id} value={String(c.id)} className="text-black">{c.name}</option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <span className={label}>Forma de pagamento</span>
+                <select
+                  value={payFilter}
+                  onChange={(e) => setPayFilter(e.target.value)}
+                  aria-label="Filtrar por forma de pagamento"
+                  className={select}
+                >
+                  <option value="all" className="text-black">Todas as formas</option>
+                  {Object.entries(ALL_PAY).map(([k, v]) => (
+                    <option key={k} value={k} className="text-black">{v}</option>
                   ))}
                 </select>
               </div>

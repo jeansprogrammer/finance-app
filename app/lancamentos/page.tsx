@@ -95,6 +95,7 @@ export default function Lancamentos() {
   const [bucketFilter, setBucketFilter] = useState<'all' | 'essential' | 'free'>('all');
   const [catFilter, setCatFilter] = useState('all');
   const [typeFilter, setTypeFilter] = useState<'all' | 'expense' | 'income'>('all');
+  const [payFilter, setPayFilter] = useState('all');
   const [sortBy, setSortBy] = useState<'date' | 'amount'>('date');
   const [sortDir, setSortDir] = useState<'desc' | 'asc'>('desc');
   const [filterOpen, setFilterOpen] = useState(false);
@@ -619,6 +620,7 @@ export default function Lancamentos() {
       const c = Array.isArray(t.categories) ? t.categories[0] : t.categories;
       if (typeFilter === 'income' && t.type !== 'income') return false;
       if (typeFilter === 'expense' && t.type === 'income') return false;
+      if (payFilter !== 'all' && t.payment_method !== payFilter) return false;
       if (bucketFilter !== 'all' && c?.bucket !== bucketFilter) return false;
       if (catFilter !== 'all' && String(t[COL.cat]) !== catFilter) return false;
       if (!matches(nq, [
@@ -646,13 +648,15 @@ export default function Lancamentos() {
     (bucketFilter !== 'all' ? 1 : 0) +
     (catFilter !== 'all' ? 1 : 0) +
     (typeFilter !== 'all' ? 1 : 0) +
+    (payFilter !== 'all' ? 1 : 0) +
     (sortBy !== 'date' || sortDir !== 'desc' ? 1 : 0);
-  const filtering = bucketFilter !== 'all' || catFilter !== 'all' || typeFilter !== 'all' || nq !== '';
+  const filtering = payFilter !== 'all' || bucketFilter !== 'all' || catFilter !== 'all' || typeFilter !== 'all' || nq !== '';
 
   function clearFilters() {
     setBucketFilter('all');
     setCatFilter('all');
     setTypeFilter('all');
+    setPayFilter('all');
     setSortBy('date');
     setSortDir('desc');
   }
@@ -660,7 +664,7 @@ export default function Lancamentos() {
   // Volta para os 10 primeiros ao mudar mês, filtros ou ordenação
   useEffect(() => {
     setVisible(PAGE_SIZE);
-  }, [month, bucketFilter, catFilter, typeFilter, sortBy, sortDir, q]);
+  }, [month, bucketFilter, catFilter, typeFilter, payFilter, sortBy, sortDir, q]);
 
   // Carrega mais 10 ao chegar no fim da lista
   useEffect(() => {
@@ -1320,6 +1324,21 @@ export default function Lancamentos() {
                   <option value="all" className="text-black">Todas as categorias</option>
                   {catOptions.map((c) => (
                     <option key={c.id} value={String(c.id)} className="text-black">{c.name}</option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <span className={label}>Forma de pagamento</span>
+                <select
+                  value={payFilter}
+                  onChange={(e) => setPayFilter(e.target.value)}
+                  aria-label="Filtrar por forma de pagamento"
+                  className={select}
+                >
+                  <option value="all" className="text-black">Todas as formas</option>
+                  {Object.entries({ ...PAY_LABEL, ...PAY_EXTRA }).map(([k, v]) => (
+                    <option key={k} value={k} className="text-black">{v}</option>
                   ))}
                 </select>
               </div>
