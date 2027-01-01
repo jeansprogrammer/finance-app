@@ -18,6 +18,7 @@ type Inv = {
   redeem_at: string | null;
   notes: string | null;
   bank_id: string | null;
+  redeemed_at?: string | null;
 };
 
 type Bank = { id: string; name: string };
@@ -57,12 +58,14 @@ export default function Investimentos() {
   const router = useRouter();
   const DRAFT_KEY = 'draft:investimento';
   const pendingBanks = useRef<string[] | null>(null);
+  const [mode, setMode] = useState<'edit' | 'redeem' | 'reapply'>('edit');
+  const [redeemedOn, setRedeemedOn] = useState('');
 
   function goAddBank() {
     sessionStorage.setItem(
       DRAFT_KEY,
       JSON.stringify({
-        editing, name, bankId, kind, amount, applied, liq, redeem, notes,
+        editing, name, bankId, kind, amount, applied, liq, redeem, notes, mode, redeemedOn,
         banksBefore: banks.map((b) => b.id),
       })
     );
@@ -97,6 +100,8 @@ export default function Investimentos() {
       setLiq(d.liq ?? 'immediate');
       setRedeem(d.redeem ?? '');
       setNotes(d.notes ?? '');
+      setMode(d.mode ?? 'edit');
+      setRedeemedOn(d.redeemedOn ?? '');
       pendingBanks.current = d.banksBefore ?? [];
       setOpen(true);
     } catch { }
@@ -118,6 +123,7 @@ export default function Investimentos() {
   }, [msg]);
 
   function reset() {
+    setMode('edit');
     setEditing(null);
     setName('');
     setBankId('');
@@ -140,6 +146,7 @@ export default function Investimentos() {
       if (!redeem) return setMsg('Erro: informe a data de resgate.');
       if (redeem < applied) return setMsg('Erro: o resgate não pode ser antes da aplicação.');
     }
+    if (mode === 'redeem' && (!redeemedOn || redeemedOn < applied)) return setMsg('Erro: informe uma data de resgate válida.');
     setMsg('Salvando...');
 
     const payload = {
@@ -152,6 +159,7 @@ export default function Investimentos() {
       liquidity: liq,
       redeem_at: liq === 'maturity' ? redeem : null,
       notes: notes.trim() || null,
+      ...(mode === 'redeem' ? { redeemed_at: redeemedOn } : mode === 'reapply' ? { redeemed_at: null } : {}),
     };
 
     const { error } =
@@ -167,6 +175,7 @@ export default function Investimentos() {
 
   function edit(i: Inv) {
     setEditing(i.id);
+    setMode('edit');
     setName(i.name);
     setBankId(i.bank_id ?? '');
     setKind(i.kind ?? '');
@@ -177,6 +186,16 @@ export default function Investimentos() {
     setNotes(i.notes ?? '');
     setOpen(true);
     window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
+
+  function act(i: Inv, m: 'redeem' | 'reapply') {
+    edit(i);
+    setMode(m);
+    if (m === 'redeem') setRedeemedOn(todayStr());
+    else {
+      setApplied(todayStr());
+      setRedeem('');
+    }
   }
 
   async function confirmRemove() {
@@ -208,15 +227,15 @@ export default function Investimentos() {
     banks.find((b) => b.id === i.bank_id)?.name ?? i.institution;
 
   const isLocked = (i: Inv) =>
-    i.liquidity === 'maturity' && !!i.redeem_at && daysUntil(i.redeem_at) > 0;
+    !i.redeemed_at && i.liquidity === 'maturity' && !!i.redeem_at && daysUntil(i.redeem_at) > 0;
 
-  const total = items.reduce((s, i) => s + i.amount_cents, 0);
+  const total = items.filter((i) => !i.redeemed_at).reduce((s, i) => s + i.amount_cents, 0);
   const locked = items.filter(isLocked).reduce((s, i) => s + i.amount_cents, 0);
   const available = total - locked;
   const lockedPct = total > 0 ? Math.round((locked / total) * 100) : 0;
 
   const upcoming = items
-    .filter((i) => i.liquidity === 'maturity' && i.redeem_at)
+    .filter((i) => !i.redeemed_at && i.liquidity === 'maturity' && i.redeem_at)
     .map((i) => ({ i, d: daysUntil(i.redeem_at as string) }))
     .filter((x) => x.d <= ALERT_DAYS)
     .sort((a, b) => a.d - b.d);
@@ -315,7 +334,7 @@ export default function Investimentos() {
               className="max-h-full w-full max-w-md space-y-4 overflow-y-auto overscroll-contain rounded-2xl border border-white/10 bg-slate-900 p-5 shadow-2xl"
             >
               <h2 className="text-lg font-semibold">
-                {editing !== null ? 'Editar investimento' : 'Novo investimento'}
+                {mode === 'redeem' ? 'Registrar resgate' : mode === 'reapply' ? 'Reaplicar investimento' : editing !== null ? 'Editar investimento' : 'Novo investimento'}
               </h2>
 
               {isError && (
@@ -361,7 +380,7 @@ export default function Investimentos() {
 
               <div className="grid grid-cols-2 gap-3 [&>*]:min-w-0">
                 <div>
-                  <span className={label}>Valor (R$)</span>
+                  <span className={label}>{mode === 'redeem' ? 'Valor resgatado (R$)' : 'Valor (R$)'}</span>
                   <input placeholder="0,00" inputMode="decimal" value={amount}
                     onChange={(e) => setAmount(e.target.value)} className={input} />
                 </div>
@@ -394,6 +413,14 @@ export default function Investimentos() {
                   <span className={label}>Data de resgate</span>
                   <input type="date" value={redeem}
                     onChange={(e) => setRedeem(e.target.value)} className={input} />
+                </div>
+              )}
+
+              {mode === 'redeem' && (
+                <div>
+                  <span className={label}>Resgatado em</span>
+                  <input type="date" value={redeemedOn}
+                    onChange={(e) => setRedeemedOn(e.target.value)} className={input} />
                 </div>
               )}
 
@@ -445,7 +472,7 @@ export default function Investimentos() {
                             : 'bg-emerald-500/15 text-emerald-300'
                           }`}
                       >
-                        {lockedNow ? `Preso · ${dueText(d as number)}` : 'Disponível'}
+                        {i.redeemed_at ? 'Resgatado em ' + fmt(i.redeemed_at) : lockedNow ? 'Preso · ' + dueText(d as number) : 'Disponível'}
                       </span>
                       <span className="text-slate-400">Aplicado em {fmt(i.applied_at)}</span>
                       {i.liquidity === 'maturity' && i.redeem_at && (
@@ -455,7 +482,15 @@ export default function Investimentos() {
 
                     {i.notes && <p className="mt-2 text-xs italic text-slate-500">{i.notes}</p>}
 
-                    <div className="mt-3 flex gap-4 text-xs">
+                    <div className="mt-3 flex flex-wrap gap-2 text-xs">
+                      {!i.redeemed_at && (
+                        <button onClick={() => act(i, 'redeem')} className="rounded-full bg-amber-500/15 px-3 py-1.5 font-medium text-amber-300 hover:bg-amber-500/25">
+                          Resgatado
+                        </button>
+                      )}
+                      <button onClick={() => act(i, 'reapply')} className="mr-auto rounded-full bg-emerald-500/15 px-3 py-1.5 font-medium text-emerald-300 hover:bg-emerald-500/25">
+                        Reaplicado
+                      </button>
                       <button onClick={() => edit(i)} className="inline-flex items-center gap-1.5 text-slate-300 hover:text-white">
                         <Icon name="acao-editar" size={18} /> Editar
                       </button>
