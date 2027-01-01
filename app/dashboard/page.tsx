@@ -1,6 +1,7 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { supabase } from '@/lib/supabase';
 import Icon from '@/components/Icon';
 import { brl, usePrivacy } from '@/lib/privacy';
@@ -140,6 +141,7 @@ const CARD_THEMES = [
 const GAP = 12;
 
 function CardsCarousel({ month }: { month: Date }) {
+  const router = useRouter();
   const faturaLabel = month.toLocaleDateString('pt-BR', { month: 'long' });
   const [banks, setBanks] = useState<BankRow[]>([]);
   const [cards, setCards] = useState<CardRow[]>([]);
@@ -230,9 +232,9 @@ function CardsCarousel({ month }: { month: Date }) {
     }, 0);
   }
 
-  function onCardClick() {
-    if (drag.current.moved || list.length < 2) return;
-    goTo(idx + 1 >= list.length ? 0 : idx + 1);
+  function openCard(bankId: string) {
+    if (drag.current.moved) return;
+    router.push(`/lancamentos?pay=credito&bank=${bankId}&month=${iso(month).slice(0, 7)}`);
   }
 
   const brlC = (c: number) => brl(c / 100);
@@ -283,10 +285,11 @@ function CardsCarousel({ month }: { month: Date }) {
                   key={c.id}
                   role="button"
                   tabIndex={0}
-                  aria-label={`Cartão ${bankName(c.bank_id)} final ${c.last4}. Toque para ver o próximo`}
-                  onClick={onCardClick}
+                  aria-label={`Cartão ${bankName(c.bank_id)} final ${c.last4}. Ver lançamentos no crédito`}
+                  onClick={() => openCard(c.bank_id)}
                   onKeyDown={(e) => {
-                    if (e.key === 'ArrowRight' || e.key === 'Enter') onCardClick();
+                    if (e.key === 'Enter') openCard(c.bank_id);
+                    if (e.key === 'ArrowRight') goTo(idx + 1);
                     if (e.key === 'ArrowLeft') goTo(idx - 1);
                   }}
                   style={{ color: '#fff' }}

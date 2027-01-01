@@ -238,6 +238,10 @@ export default function BancosPage() {
     load();
   }
 
+  function openCard(bankId: string) {
+    router.push(`/lancamentos?pay=credito&bank=${bankId}`);
+  }
+
   async function copy(b: Bank) {
     if (!b.pix_key) return;
     await navigator.clipboard.writeText(b.pix_key);
@@ -306,7 +310,14 @@ export default function BancosPage() {
               const u = (used[c.id] ?? 0) + virt.reduce((s, v) => s + (used[v.id] ?? 0), 0);
               const pct = c.limit_cents > 0 ? Math.min(100, (u / c.limit_cents) * 100) : 0;
               return (
-                <div key={c.id} className="space-y-2 rounded-xl border border-white/10 bg-slate-800/60 p-3">
+                <div
+                  key={c.id}
+                  role="button"
+                  tabIndex={0}
+                  onClick={() => openCard(b.id)}
+                  onKeyDown={(e) => e.key === 'Enter' && openCard(b.id)}
+                  className="cursor-pointer space-y-2 rounded-xl border border-white/10 bg-slate-800/60 p-3 transition hover:border-white/20"
+                >
                   <div className="flex items-center justify-between text-sm">
                     <span className="font-semibold">💳 •••• {c.last4}</span>
                     <span className="text-slate-400">Val. {c.expiry}</span>

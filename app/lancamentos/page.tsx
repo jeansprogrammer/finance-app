@@ -69,7 +69,8 @@ const label = 'mb-1 block text-xs font-medium uppercase tracking-wide text-slate
 export default function Lancamentos() {
   usePrivacy();
   const [month, setMonth] = useState(() => {
-    const d = new Date();
+    const m = typeof window !== 'undefined' ? new URLSearchParams(window.location.search).get('month') : null;
+    const d = m && /^\d{4}-\d{2}$/.test(m) ? new Date(m + '-01T00:00:00') : new Date();
     return new Date(d.getFullYear(), d.getMonth(), 1);
   });
   const [cats, setCats] = useState<Cat[]>([]);
@@ -96,6 +97,7 @@ export default function Lancamentos() {
   const [catFilter, setCatFilter] = useState('all');
   const [typeFilter, setTypeFilter] = useState<'all' | 'expense' | 'income'>('all');
   const [payFilter, setPayFilter] = useState('all');
+  const [bankFilter, setBankFilter] = useState('all');
   const [sortBy, setSortBy] = useState<'date' | 'amount'>('date');
   const [sortDir, setSortDir] = useState<'desc' | 'asc'>('desc');
   const [filterOpen, setFilterOpen] = useState(false);
@@ -114,7 +116,12 @@ export default function Lancamentos() {
 
   // Ativa o filtro vindo do Dashboard (?bucket=essential | free)
   useEffect(() => {
-    const b = new URLSearchParams(window.location.search).get('bucket');
+    const p = new URLSearchParams(window.location.search);
+    const payParam = p.get('pay');
+    if (payParam) setPayFilter(payParam);
+    const bankParam = p.get('bank');
+    if (bankParam) setBankFilter(bankParam);
+    const b = p.get('bucket');
     if (b === 'essential' || b === 'free') {
       setBucketFilter(b);
       setCatFilter('all');
@@ -232,6 +239,8 @@ export default function Lancamentos() {
             [COL.amount]: r.amount_cents,
             [COL.cat]: r.category_id,
             payment_method: r.payment_method,
+            [BANK.fk]: r.bank_id,
+            [CARD.fk]: r.card_id,
             categories: cc ? { name: cc.name, bucket: cc.bucket } : null,
           };
         });
@@ -621,6 +630,7 @@ export default function Lancamentos() {
       if (typeFilter === 'income' && t.type !== 'income') return false;
       if (typeFilter === 'expense' && t.type === 'income') return false;
       if (payFilter !== 'all' && t.payment_method !== payFilter) return false;
+      if (bankFilter !== 'all' && String(t[BANK.fk]) !== bankFilter) return false;
       if (bucketFilter !== 'all' && c?.bucket !== bucketFilter) return false;
       if (catFilter !== 'all' && String(t[COL.cat]) !== catFilter) return false;
       if (!matches(nq, [
@@ -649,14 +659,16 @@ export default function Lancamentos() {
     (catFilter !== 'all' ? 1 : 0) +
     (typeFilter !== 'all' ? 1 : 0) +
     (payFilter !== 'all' ? 1 : 0) +
+    (bankFilter !== 'all' ? 1 : 0) +
     (sortBy !== 'date' || sortDir !== 'desc' ? 1 : 0);
-  const filtering = payFilter !== 'all' || bucketFilter !== 'all' || catFilter !== 'all' || typeFilter !== 'all' || nq !== '';
+  const filtering = bankFilter !== 'all' || payFilter !== 'all' || bucketFilter !== 'all' || catFilter !== 'all' || typeFilter !== 'all' || nq !== '';
 
   function clearFilters() {
     setBucketFilter('all');
     setCatFilter('all');
     setTypeFilter('all');
     setPayFilter('all');
+    setBankFilter('all');
     setSortBy('date');
     setSortDir('desc');
   }
@@ -664,7 +676,7 @@ export default function Lancamentos() {
   // Volta para os 10 primeiros ao mudar mês, filtros ou ordenação
   useEffect(() => {
     setVisible(PAGE_SIZE);
-  }, [month, bucketFilter, catFilter, typeFilter, payFilter, sortBy, sortDir, q]);
+  }, [month, bucketFilter, catFilter, typeFilter, payFilter, bankFilter, sortBy, sortDir, q]);
 
   // Carrega mais 10 ao chegar no fim da lista
   useEffect(() => {
@@ -1339,6 +1351,17 @@ export default function Lancamentos() {
                   <option value="all" className="text-black">Todas as formas</option>
                   {Object.entries({ ...PAY_LABEL, ...PAY_EXTRA }).map(([k, v]) => (
                     <option key={k} value={k} className="text-black">{v}</option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <span className={label}>Banco</span>
+                <select value={bankFilter} onChange={(e) => setBankFilter(e.target.value)}
+                  aria-label="Filtrar por banco" className={select}>
+                  <option value="all" className="text-black">Todos os bancos</option>
+                  {banks.map((b) => (
+                    <option key={b.id} value={String(b.id)} className="text-black">{b[BANK.nameCol]}</option>
                   ))}
                 </select>
               </div>
